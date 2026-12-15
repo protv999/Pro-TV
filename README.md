@@ -27,7 +27,7 @@
 ## Первая настройка
 
 1. Адрес списка каналов задан в `app/src/main/java/com/mytv/player/Channels.kt` (`CHANNELS_URL`):
-   `https://raw.githubusercontent.com/protv999/mytv/main/channels.json`
+   `https://raw.githubusercontent.com/protv999/Pro-TV/main/channels.json`
 2. Загрузите проект в свой репозиторий на GitHub.
 3. GitHub сам соберёт APK (вкладка **Actions** → последняя сборка → `MyTV-apk`).
 4. Чтобы выпустить версию в **Releases**: создайте тег `v0.1.0` (Releases → Draft a new release → новый тег).
