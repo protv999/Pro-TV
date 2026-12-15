@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Мой ТВ</string>
+    <string name="refresh">Обновить</string>
+    <string name="loading">Загружаю список каналов…</string>
+    <string name="load_error">Не удалось загрузить список каналов</string>
+    <string name="status">Каналов: %1$d · источник: %2$s</string>
+    <string name="play_error">Канал «%1$s» сейчас недоступен</string>
+</resources>
