@@ -1,48 +1,274 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#101418"
-    android:orientation="vertical"
-    android:padding="24dp">
+    android:background="@drawable/bg_main">
 
+    <!-- ===== Экран активации: 6-значный код ===== -->
     <LinearLayout
+        android:id="@+id/activation"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
 
         <TextView
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:text="@string/app_name"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/text"
             android:textSize="28sp"
             android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/refresh"
+        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/refresh" />
+            android:layout_marginTop="24dp"
+            android:text="@string/activate_title"
+            android:textColor="@color/muted"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/code"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/code_bg"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.25"
+            android:paddingHorizontal="36dp"
+            android:paddingVertical="16dp"
+            android:text="······"
+            android:textColor="@color/text"
+            android:textSize="64sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:gravity="center"
+            android:text="@string/activate_hint"
+            android:textColor="@color/muted"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/activation_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:textColor="@color/accent2"
+            android:textSize="15sp" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="12dp"
-        android:textColor="#8A96A3"
-        android:textSize="14sp" />
-
-    <ListView
-        android:id="@+id/channel_list"
+    <!-- ===== Основной экран ===== -->
+    <LinearLayout
+        android:id="@+id/tv"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:divider="#222A33"
-        android:dividerHeight="1dp"
-        android:listSelector="@drawable/item_selector"
-        android:drawSelectorOnTop="false" />
-</LinearLayout>
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone">
+
+        <!-- Верхняя строка: вкладки и часы -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="20dp"
+                android:text="@string/app_name"
+                android:textColor="@color/text"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tab_tv"
+                style="@style/Tab"
+                android:text="@string/tab_tv" />
+
+            <TextView
+                android:id="@+id/tab_settings"
+                style="@style/Tab"
+                android:text="@string/tab_settings" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/text"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Вкладка ТВ: категории | каналы | просмотр -->
+        <LinearLayout
+            android:id="@+id/page_tv"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="200dp"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/groups_title"
+                    style="@style/ColumnTitle" />
+
+                <ListView
+                    android:id="@+id/groups"
+                    style="@style/TvList"
+                    android:nextFocusRight="@id/channels" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="16dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/channels_title"
+                    style="@style/ColumnTitle" />
+
+                <ListView
+                    android:id="@+id/channels"
+                    style="@style/TvList"
+                    android:nextFocusLeft="@id/groups" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="16dp"
+                android:layout_weight="1.15"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/preview_bg"
+                    android:padding="2dp">
+
+                    <com.mytv.player.AspectFrame
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <androidx.media3.ui.PlayerView
+                            android:id="@+id/preview"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:focusable="false"
+                            app:show_buffering="when_playing"
+                            app:use_controller="false" />
+                    </com.mytv.player.AspectFrame>
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/now_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/text"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/now_group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textColor="@color/muted"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/now_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/accent2"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Вкладка Настройки -->
+        <ScrollView
+            android:id="@+id/page_settings"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="560dp"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView style="@style/SettingLabel" android:text="@string/set_code" />
+                <TextView
+                    android:id="@+id/set_code"
+                    style="@style/SettingValue"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.2"
+                    android:textSize="32sp"
+                    android:textStyle="bold" />
+
+                <TextView style="@style/SettingLabel" android:text="@string/set_device" />
+                <TextView android:id="@+id/set_device" style="@style/SettingValue" />
+
+                <TextView style="@style/SettingLabel" android:text="@string/set_playlist" />
+                <TextView android:id="@+id/set_playlist" style="@style/SettingValue" />
+
+                <TextView style="@style/SettingLabel" android:text="@string/set_version" />
+                <TextView android:id="@+id/set_version" style="@style/SettingValue" />
+
+                <Button
+                    android:id="@+id/btn_reload"
+                    style="@style/TvButton"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/btn_reload" />
+            </LinearLayout>
+        </ScrollView>
+
+        <TextView
+            android:id="@+id/hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/hint_tv"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- ===== Загрузка ===== -->
+    <TextView
+        android:id="@+id/loading"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="@string/loading"
+        android:textColor="@color/muted"
+        android:textSize="18sp" />
+</FrameLayout>

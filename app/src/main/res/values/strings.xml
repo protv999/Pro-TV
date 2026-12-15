@@ -1,9 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Мой ТВ</string>
-    <string name="refresh">Обновить</string>
-    <string name="loading">Загружаю список каналов…</string>
-    <string name="load_error">Не удалось загрузить список каналов</string>
-    <string name="status">Каналов: %1$d · источник: %2$s</string>
-    <string name="play_error">Канал «%1$s» сейчас недоступен</string>
+    <string name="loading">Загрузка…</string>
+
+    <string name="activate_title">Код этого устройства</string>
+    <string name="activate_hint">Откройте админ-панель, введите этот код\nи загрузите плейлист M3U / M3U8.\nКаналы появятся здесь автоматически.</string>
+    <string name="activate_waiting">Ожидаю плейлист…</string>
+    <string name="activate_downloading">Плейлист получен, загружаю…</string>
+    <string name="net_error">Нет связи с сервером, пробую снова… (%s)</string>
+    <string name="playlist_error">Не удалось загрузить плейлист: %s</string>
+    <string name="playlist_empty">В плейлисте нет каналов</string>
+
+    <string name="tab_tv">ТВ</string>
+    <string name="tab_settings">Настройки</string>
+
+    <string name="groups_title">ТВ · %d</string>
+    <string name="channels_title">%1$s · %2$d</string>
+    <string name="g_search">🔍 Поиск</string>
+    <string name="g_all">Все каналы</string>
+    <string name="g_fav">★ Избранное</string>
+    <string name="search_result">Поиск: %s</string>
+    <string name="search_hint">Название канала</string>
+    <string name="search_go">Найти</string>
+    <string name="cancel">Отмена</string>
+    <string name="fav_added">Добавлено в избранное</string>
+    <string name="fav_removed">Убрано из избранного</string>
+    <string name="empty_list">Здесь пока пусто</string>
+
+    <string name="hint_tv">▲▼ выбор   ◀▶ колонки   OK смотреть   удерж. OK или МЕНЮ — в избранное   НАЗАД выход</string>
+    <string name="play_error">Канал «%s» сейчас недоступен</string>
+    <string name="buffering">Загрузка канала…</string>
+    <string name="playing">В эфире</string>
+
+    <string name="set_code">Код устройства</string>
+    <string name="set_device">Название в админ-панели</string>
+    <string name="set_playlist">Плейлист</string>
+    <string name="set_version">Версия приложения</string>
+    <string name="set_playlist_value">Каналов: %1$d · обновлён %2$s</string>
+    <string name="btn_reload">Обновить плейлист</string>
+    <string name="reloaded">Плейлист обновлён</string>
+    <string name="exit_again">Нажмите НАЗАД ещё раз для выхода</string>
 </resources>
