@@ -26,7 +26,7 @@ object Channels {
 
     // Адрес файла со списком каналов в вашем репозитории на GitHub.
     const val CHANNELS_URL =
-        "https://raw.githubusercontent.com/protv999/mytv/main/channels.json"
+        "https://raw.githubusercontent.com/protv999/Pro-TV/main/channels.json"
 
     /** Текущий список, общий для экранов приложения. */
     var list: List<Channel> = emptyList()
