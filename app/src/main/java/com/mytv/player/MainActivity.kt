@@ -84,6 +84,13 @@ class MainActivity : Activity() {
         tv = findViewById(R.id.tv)
         loading = findViewById(R.id.loading)
         codeView = findViewById(R.id.code)
+        if (resources.configuration.screenWidthDp < 600) {
+            // Узкий экран телефона: код в одну строку, помельче
+            codeView.textSize = 40f
+            codeView.letterSpacing = 0.15f
+            val p = (20 * resources.displayMetrics.density).toInt()
+            codeView.setPadding(p, codeView.paddingTop, p, codeView.paddingBottom)
+        }
         activationStatus = findViewById(R.id.activation_status)
         groupsView = findViewById(R.id.groups)
         channelsView = findViewById(R.id.channels)
@@ -144,8 +151,9 @@ class MainActivity : Activity() {
         var n = 0
         override fun run() {
             clock.text = DateFormat.getTimeFormat(this@MainActivity).format(Date())
-            // на экране кода — каждые 5 секунд, при просмотре — раз в минуту
-            val every = if (activation.visibility == View.VISIBLE) 1 else 12
+            // на экране кода — каждые 10 секунд, при просмотре — раз в 5 минут
+            // (бесплатный Cloudflare: 100 000 запросов в сутки на всех)
+            val every = if (activation.visibility == View.VISIBLE) 2 else 60
             if (n % every == 0) checkServer()
             n++
             main.postDelayed(this, 5000)

@@ -39,6 +39,7 @@
             android:background="@drawable/code_bg"
             android:fontFamily="monospace"
             android:letterSpacing="0.25"
+            android:maxLines="1"
             android:paddingHorizontal="36dp"
             android:paddingVertical="16dp"
             android:text="······"

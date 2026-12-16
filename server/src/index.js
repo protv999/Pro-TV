@@ -69,8 +69,8 @@ async function state(url, env) {
   if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
   const dev = await getDev(env, id);
   if (!dev) return json({ error: "unknown device" }, 404);
-  // «последний раз в сети» обновляем не чаще раза в 10 минут — бесплатный KV ограничивает записи
-  if (Date.now() - (dev.seen || 0) > 10 * 60 * 1000) {
+  // «последний раз в сети» обновляем не чаще раза в 6 часов — бесплатный KV даёт 1000 записей в сутки
+  if (Date.now() - (dev.seen || 0) > 6 * 60 * 60 * 1000) {
     dev.seen = Date.now();
     await putDev(env, id, dev);
   }
