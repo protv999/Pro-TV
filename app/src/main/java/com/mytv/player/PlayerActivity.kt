@@ -196,8 +196,19 @@ class PlayerActivity : Activity() {
         playChannel()
     }
 
+    override fun onPause() {
+        super.onPause()
+        // Выходим в список: освобождаем плеер сразу, до того как окошко запустит свой,
+        // чтобы два тяжёлых (UHD) потока не декодировались одновременно.
+        if (isFinishing) releasePlayer()
+    }
+
     override fun onStop() {
         super.onStop()
+        releasePlayer()
+    }
+
+    private fun releasePlayer() {
         handler.removeCallbacksAndMessages(null)
         if (Epg.onUpdate === epgListener) Epg.onUpdate = null
         playerView.player = null

@@ -132,7 +132,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        player = Playback.create(this).also { p ->
+        player = Playback.create(this, preview = true).also { p ->
             p.volume = 1f
             p.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) = updateNowStatus()
@@ -156,6 +156,10 @@ class MainActivity : Activity() {
         super.onStop()
         main.removeCallbacksAndMessages(null)
         if (Epg.onUpdate === epgListener) Epg.onUpdate = null
+        releasePreview()
+    }
+
+    private fun releasePreview() {
         preview.player = null
         player?.release()
         player = null
@@ -540,6 +544,9 @@ class MainActivity : Activity() {
         PlayerActivity.list = shown
         previewChannel = shown[pos]
         Playlist.saveLast(this, shown[pos])
+        // Сразу освобождаем плеер окошка: иначе на миг работают два плеера сразу,
+        // а два UHD-потока приставка не тянет (фризы, вылеты).
+        releasePreview()
         startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_INDEX, pos))
     }
 
