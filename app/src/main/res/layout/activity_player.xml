@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000">
@@ -9,9 +10,11 @@
         android:id="@+id/player_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:focusable="false"
         app:show_buffering="when_playing"
         app:use_controller="false" />
 
+    <!-- Название канала при переключении -->
     <TextView
         android:id="@+id/channel_title"
         android:layout_width="wrap_content"
@@ -21,4 +24,199 @@
         android:padding="12dp"
         android:textColor="#FFFFFF"
         android:textSize="22sp" />
+
+    <!-- Значок паузы по центру -->
+    <TextView
+        android:id="@+id/pause_badge"
+        android:layout_width="96dp"
+        android:layout_height="96dp"
+        android:layout_gravity="center"
+        android:background="@drawable/pause_circle"
+        android:gravity="center"
+        android:text="❚❚"
+        android:textColor="#FFFFFF"
+        android:textSize="34sp"
+        android:visibility="gone" />
+
+    <!-- ===== Панель управления (OSD) ===== -->
+    <LinearLayout
+        android:id="@+id/osd"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/osd_bg"
+        android:orientation="vertical"
+        android:paddingHorizontal="40dp"
+        android:paddingTop="96dp"
+        android:paddingBottom="24dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/osd_logo"
+                android:layout_width="72dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="16dp"
+                android:scaleType="fitCenter" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/osd_channel"
+                    android:shadowColor="#E6000000"
+                    android:shadowRadius="6"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#C9D1E8"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/osd_title"
+                    android:shadowColor="#E6000000"
+                    android:shadowRadius="6"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/osd_desc"
+                    android:shadowColor="#E6000000"
+                    android:shadowRadius="6"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="#B8C0D8"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/osd_mode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:background="@drawable/pill_live"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/osd_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:textColor="#FFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <com.mytv.player.TimelineView
+            android:id="@+id/timeline"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="6dp"
+            android:focusable="true"
+            android:focusableInTouchMode="true" />
+
+        <LinearLayout
+            android:id="@+id/osd_buttons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_back"
+                style="@style/OsdButton"
+                android:text="@string/osd_back" />
+
+            <Button
+                android:id="@+id/btn_pause"
+                style="@style/OsdButton"
+                android:minWidth="140dp"
+                android:text="@string/osd_pause" />
+
+            <Button
+                android:id="@+id/btn_fwd"
+                style="@style/OsdButton"
+                android:text="@string/osd_fwd" />
+
+            <Button
+                android:id="@+id/btn_guide"
+                style="@style/OsdButton"
+                android:text="@string/osd_guide" />
+
+            <Button
+                android:id="@+id/btn_live"
+                style="@style/OsdButton"
+                android:text="@string/osd_live" />
+
+            <TextView
+                android:id="@+id/osd_hint"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:gravity="end"
+                android:text="@string/osd_hint"
+                android:textColor="@color/muted"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- ===== Телепрограмма канала (справа) ===== -->
+    <LinearLayout
+        android:id="@+id/guide"
+        android:layout_width="440dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="@drawable/guide_bg"
+        android:orientation="vertical"
+        android:paddingTop="20dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/guide_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="20dp"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/guide_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:paddingHorizontal="20dp"
+            android:paddingBottom="10dp"
+            android:textColor="@color/muted"
+            android:textSize="13sp" />
+
+        <ListView
+            android:id="@+id/guide_list"
+            style="@style/TvList"
+            android:paddingHorizontal="8dp"
+            android:paddingBottom="12dp"
+            android:clipToPadding="false"
+            android:choiceMode="none" />
+    </LinearLayout>
 </FrameLayout>

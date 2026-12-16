@@ -11,12 +11,27 @@ data class Channel(
     val logo: String,
     val userAgent: String,
     val referrer: String,
-)
+    /** Для телепрограммы: tvg-id и tvg-name из плейлиста. */
+    val tvgId: String = "",
+    val tvgName: String = "",
+    /** Архив: тип (default/append/shift/flussonic/xc…), шаблон ссылки и сколько дней хранится. */
+    val catchup: String = "",
+    val catchupSource: String = "",
+    val catchupDays: Int = 0,
+    /** Сдвиг телепрограммы в часах (tvg-shift). */
+    val tvgShift: Float = 0f,
+) {
+    val hasArchive get() = catchup.isNotEmpty()
+}
 
 /** Плейлист устройства: разбор M3U/M3U8, файл на диске, избранное. */
 object Playlist {
 
     var channels: List<Channel> = emptyList()
+        private set
+
+    /** Ссылки на телепрограмму, вшитые в плейлист (#EXTM3U url-tvg="..."). */
+    var epgUrls: List<String> = emptyList()
         private set
 
     fun file(ctx: Context) = File(ctx.filesDir, "playlist.m3u")
@@ -27,7 +42,9 @@ object Playlist {
         if (!f.exists() || f.length() == 0L) return false
         // группы, которые владелец скрыл в админ-панели (конструктор групп)
         val hidden = Server.hidden(ctx)
-        channels = parse(f.readText())
+        val text = f.readText()
+        epgUrls = headerEpg(text)
+        channels = parse(text)
             .filter { it.group !in hidden }
             .mapIndexed { i, ch -> if (ch.number == i + 1) ch else ch.copy(number = i + 1) }
         return channels.isNotEmpty()
@@ -36,28 +53,68 @@ object Playlist {
     fun clear(ctx: Context) {
         file(ctx).delete()
         channels = emptyList()
+        epgUrls = emptyList()
     }
 
     private val ATTR = Regex("""([\w-]+)="([^"]*)"""")
+    private const val BOM = "﻿"
+
+    private fun attrs(s: String) = ATTR.findAll(s).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
+
+    /** url-tvg / x-tvg-url из заголовка; там может быть несколько ссылок через запятую. */
+    fun headerEpg(text: String): List<String> {
+        val h = text.lineSequence().take(30).map { it.trim().removePrefix(BOM) }
+            .firstOrNull { it.startsWith("#EXTM3U", ignoreCase = true) } ?: return emptyList()
+        val a = attrs(h)
+        return listOfNotNull(a["url-tvg"], a["x-tvg-url"])
+            .flatMap { it.split(',') }.map { it.trim() }
+            .filter { it.startsWith("http", ignoreCase = true) }.distinct()
+    }
+
+    private fun isOff(v: String) = v.isBlank() || v.trim().lowercase() in setOf("no", "off", "none", "0", "false", "disabled")
 
     fun parse(text: String): List<Channel> {
         val out = ArrayList<Channel>()
         var name = ""; var group = ""; var logo = ""; var ua = ""; var ref = ""; var extgrp = ""
+        var tvgId = ""; var tvgName = ""; var cType = ""; var cSrc = ""; var cDays = 0; var shift = 0f
+        // общие настройки архива из заголовка #EXTM3U
+        var hType = ""; var hSrc = ""; var hDays = 0; var hShift = 0f
         var pending = false
         for (raw in text.lineSequence()) {
-            val line = raw.trim().removePrefix("﻿")
+            val line = raw.trim().removePrefix(BOM)
             if (line.isEmpty()) continue
             when {
+                line.startsWith("#EXTM3U", ignoreCase = true) -> {
+                    val a = attrs(line)
+                    hType = (a["catchup"] ?: a["catchup-type"]).orEmpty().let { if (isOff(it)) "" else it.trim().lowercase() }
+                    hSrc = a["catchup-source"].orEmpty()
+                    hDays = (a["catchup-days"] ?: a["tvg-rec"] ?: a["timeshift"])?.toIntOrNull() ?: 0
+                    hShift = a["tvg-shift"]?.toFloatOrNull() ?: 0f
+                    if (hType.isEmpty() && hSrc.isNotEmpty()) hType = "default"
+                }
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
                     val comma = findTitleComma(line)
                     val head = if (comma >= 0) line.substring(0, comma) else line
                     name = if (comma >= 0) line.substring(comma + 1).trim() else ""
-                    val attrs = ATTR.findAll(head).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
-                    group = attrs["group-title"].orEmpty()
-                    logo = attrs["tvg-logo"].orEmpty()
-                    ua = attrs["http-user-agent"] ?: attrs["user-agent"].orEmpty()
-                    ref = attrs["http-referrer"] ?: attrs["http-referer"].orEmpty()
-                    if (name.isEmpty()) name = attrs["tvg-name"].orEmpty()
+                    val a = attrs(head)
+                    group = a["group-title"].orEmpty()
+                    logo = a["tvg-logo"].orEmpty()
+                    ua = a["http-user-agent"] ?: a["user-agent"].orEmpty()
+                    ref = a["http-referrer"] ?: a["http-referer"].orEmpty()
+                    if (name.isEmpty()) name = a["tvg-name"].orEmpty()
+                    tvgId = a["tvg-id"].orEmpty().trim()
+                    tvgName = a["tvg-name"].orEmpty().trim()
+                    val t = a["catchup"] ?: a["catchup-type"]
+                    cSrc = a["catchup-source"] ?: hSrc
+                    cDays = (a["catchup-days"] ?: a["tvg-rec"] ?: a["timeshift"])?.toIntOrNull() ?: hDays
+                    cType = when {
+                        t != null -> if (isOff(t)) "" else t.trim().lowercase()
+                        hType.isNotEmpty() -> hType
+                        cDays > 0 -> "shift" // указаны только дни архива — самый частый вариант
+                        else -> ""
+                    }
+                    if (cType == "default" && cSrc.isEmpty()) cType = "shift"
+                    shift = a["tvg-shift"]?.toFloatOrNull() ?: hShift
                     extgrp = ""
                     pending = true
                 }
@@ -71,10 +128,16 @@ object Playlist {
                 }
                 line.startsWith("#") -> Unit
                 else -> {
-                    if (!pending) name = line.substringAfterLast('/').ifEmpty { line }
+                    if (!pending) {
+                        name = line.substringAfterLast('/').ifEmpty { line }
+                        tvgId = ""; tvgName = ""; cType = hType; cSrc = hSrc; cDays = hDays; shift = hShift
+                    }
                     val g = group.ifEmpty { extgrp }.ifEmpty { "Без категории" }
-                    out += Channel(out.size + 1, name.ifEmpty { "Канал ${out.size + 1}" }, g, line, logo, ua, ref)
+                    val days = if (cType.isEmpty()) 0 else cDays.takeIf { it > 0 } ?: 7
+                    out += Channel(out.size + 1, name.ifEmpty { "Канал ${out.size + 1}" }, g, line, logo, ua, ref,
+                        tvgId, tvgName, cType, cSrc, days, shift)
                     name = ""; group = ""; logo = ""; ua = ""; ref = ""; extgrp = ""
+                    tvgId = ""; tvgName = ""; cType = ""; cSrc = ""; cDays = 0; shift = 0f
                     pending = false
                 }
             }

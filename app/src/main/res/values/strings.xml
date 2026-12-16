@@ -27,7 +27,7 @@
     <string name="fav_removed">Убрано из избранного</string>
     <string name="empty_list">Здесь пока пусто</string>
 
-    <string name="hint_tv">▲▼ выбор   ◀▶ колонки   OK смотреть   удерж. OK или МЕНЮ — в избранное   НАЗАД выход</string>
+    <string name="hint_tv">▲▼ выбор   ◀▶ колонки   OK — в окне, ещё раз OK — во весь экран   удерж. OK или МЕНЮ — в избранное</string>
     <string name="play_error">Канал «%s» сейчас недоступен</string>
     <string name="buffering">Загрузка канала…</string>
     <string name="playing">В эфире</string>
@@ -35,6 +35,36 @@
     <string name="set_code">Код устройства</string>
     <string name="set_device">Устройство</string>
     <string name="set_playlist">Плейлист</string>
+    <string name="set_epg">Телепрограмма (EPG)</string>
+    <string name="epg_none">Нет — ссылка на EPG не указана</string>
+    <string name="epg_loading">Загружается…</string>
+    <string name="epg_value">Есть у %1$d из %2$d каналов · обновлена %3$s</string>
+    <string name="epg_error">Не удалось загрузить: %s</string>
+    <string name="now_next">Далее: %1$s  %2$s</string>
+    <string name="no_epg">Нет телепрограммы</string>
+
+    <string name="osd_back">⏪ 30 с</string>
+    <string name="osd_fwd">30 с ⏩</string>
+    <string name="osd_pause">❚❚ Пауза</string>
+    <string name="osd_play">▶ Смотреть</string>
+    <string name="osd_guide">☰ Телепрограмма</string>
+    <string name="osd_live">● В эфир</string>
+    <string name="osd_hint">◀▶ перемотка   OK пауза   ▲▼ каналы</string>
+    <string name="mode_live">ЭФИР</string>
+    <string name="mode_archive">АРХИВ</string>
+    <string name="mode_paused">ПАУЗА</string>
+    <string name="no_archive">У этого канала нет архива — перемотка недоступна</string>
+    <string name="archive_limit">Архив хранится %d дн. — дальше назад нельзя</string>
+    <string name="not_started">Передача ещё не началась</string>
+    <string name="archive_error">Архив этого канала сейчас недоступен</string>
+    <string name="guide_sub_archive">Архив %d дн. · выберите передачу, чтобы посмотреть</string>
+    <string name="guide_sub_noarchive">У канала нет архива</string>
+    <string name="guide_empty">Телепрограммы для этого канала нет</string>
+    <string name="mark_now">СЕЙЧАС</string>
+    <string name="mark_archive">⟲ АРХИВ</string>
+    <string name="today">сегодня</string>
+    <string name="yesterday">вчера</string>
+    <string name="tomorrow">завтра</string>
     <string name="set_version">Версия приложения</string>
     <string name="set_playlist_value">Каналов: %1$d · обновлён %2$s</string>
     <string name="btn_reload">Обновить плейлист</string>

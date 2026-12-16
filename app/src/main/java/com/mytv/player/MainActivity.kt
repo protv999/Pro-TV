@@ -30,7 +30,8 @@ import java.util.Date
 /**
  * Главный экран.
  *  - Нет плейлиста: показываем 6-значный код. Владелец вводит его в админ-панели и загружает M3U.
- *  - Есть плейлист: категории | каналы | предпросмотр (как в ТВ-приставках). OK — во весь экран.
+ *  - Есть плейлист: категории | каналы | предпросмотр (как в ТВ-приставках).
+ *    OK на канале — смотреть в окне справа, ещё раз OK на том же канале — во весь экран.
  */
 @UnstableApi
 class MainActivity : Activity() {
@@ -56,6 +57,13 @@ class MainActivity : Activity() {
     private lateinit var pageTv: View
     private lateinit var pageSettings: View
     private lateinit var hintBar: View
+    private lateinit var nowProg: TextView
+    private lateinit var nowProgRow: View
+    private lateinit var nowProgStart: TextView
+    private lateinit var nowProgEnd: TextView
+    private lateinit var nowProgress: android.widget.ProgressBar
+    private lateinit var nowNext: TextView
+    private val epgListener: () -> Unit = { updateEpgInfo(); updateSettings(); (channelsView.adapter as? BaseAdapter)?.notifyDataSetChanged() }
 
     private var player: ExoPlayer? = null
     private var previewChannel: Channel? = null
@@ -106,6 +114,12 @@ class MainActivity : Activity() {
         pageTv = findViewById(R.id.page_tv)
         pageSettings = findViewById(R.id.page_settings)
         hintBar = findViewById(R.id.hint)
+        nowProg = findViewById(R.id.now_prog)
+        nowProgRow = findViewById(R.id.now_prog_row)
+        nowProgStart = findViewById(R.id.now_prog_start)
+        nowProgEnd = findViewById(R.id.now_prog_end)
+        nowProgress = findViewById(R.id.now_progress)
+        nowNext = findViewById(R.id.now_next)
 
         setupLists()
         tabTv.setOnClickListener { showPage(settings = false) }
@@ -134,12 +148,15 @@ class MainActivity : Activity() {
             previewChannel = null
             ch?.let { playPreview(it) }
         }
+        Epg.onUpdate = epgListener
+        if (tv.visibility == View.VISIBLE) updateEpgInfo()
         main.post(ticker)
     }
 
     override fun onStop() {
         super.onStop()
         main.removeCallbacksAndMessages(null)
+        if (Epg.onUpdate === epgListener) Epg.onUpdate = null
         preview.player = null
         player?.release()
         player = null
@@ -151,6 +168,7 @@ class MainActivity : Activity() {
         var n = 0
         override fun run() {
             clock.text = DateFormat.getTimeFormat(this@MainActivity).format(Date())
+            if (n % 6 == 0 && tv.visibility == View.VISIBLE) updateEpgInfo()
             // на экране кода — каждые 10 секунд, при просмотре — раз в 5 минут
             // (бесплатный Cloudflare: 100 000 запросов в сутки на всех)
             val every = if (activation.visibility == View.VISIBLE) 2 else 60
@@ -199,6 +217,9 @@ class MainActivity : Activity() {
 
     private fun onState(st: Server.State, changed: Boolean, force: Boolean) {
         lastState = st
+        if (st.ready) {
+            getSharedPreferences("pro_tv", Context.MODE_PRIVATE).edit().putString("epg_own", st.epg).apply()
+        }
         codeView.text = st.code
         findViewById<TextView>(R.id.set_code).text = st.code
         findViewById<TextView>(R.id.set_device).text = android.os.Build.MODEL ?: "—"
@@ -211,15 +232,19 @@ class MainActivity : Activity() {
         }
         if (changed) {
             if (Playlist.loadFromDisk(this)) {
-                showTv()
-                if (force) toast(getString(R.string.reloaded))
+                showTv() // там же проверяется телепрограмма: новый плейлист — она перезагрузится
+                if (force) { Epg.ensure(this, st.epg, force = true); toast(getString(R.string.reloaded)) }
             } else {
                 showActivation()
                 activationStatus.setText(R.string.playlist_empty)
             }
+        } else if (Playlist.channels.isNotEmpty()) {
+            Epg.ensure(this, st.epg, force = force)
         }
         updateSettings()
     }
+
+    private fun ownEpg() = getSharedPreferences("pro_tv", Context.MODE_PRIVATE).getString("epg_own", "") ?: ""
 
     private fun forceReload() = checkServer(force = true)
 
@@ -245,6 +270,8 @@ class MainActivity : Activity() {
         showPage(settings = false)
         channelsView.requestFocus()
         last?.let { playPreview(it) }
+        Epg.recount()
+        Epg.ensure(this, ownEpg())
         updateSettings()
     }
 
@@ -262,6 +289,38 @@ class MainActivity : Activity() {
         val date = if (f.exists()) DateFormat.getDateFormat(this).format(Date(f.lastModified())) + " " +
             DateFormat.getTimeFormat(this).format(Date(f.lastModified())) else "—"
         findViewById<TextView>(R.id.set_playlist).text = getString(R.string.set_playlist_value, Playlist.channels.size, date)
+        findViewById<TextView>(R.id.set_epg).text = when {
+            Epg.loading && Epg.updatedAt == 0L -> getString(R.string.epg_loading)
+            Epg.sources(ownEpg()).isEmpty() -> getString(R.string.epg_none)
+            Epg.updatedAt == 0L && Epg.lastError != null -> getString(R.string.epg_error, Epg.lastError)
+            Epg.updatedAt == 0L -> getString(R.string.epg_loading)
+            else -> getString(R.string.epg_value, Epg.channelsWithEpg, Playlist.channels.size,
+                DateFormat.getTimeFormat(this).format(Date(Epg.updatedAt))) +
+                (if (Epg.loading) " · " + getString(R.string.epg_loading) else "")
+        }
+    }
+
+    /** Телепрограмма под окном предпросмотра: что идёт, сколько прошло, что дальше. */
+    private fun updateEpgInfo() {
+        val ch = previewChannel
+        val now = System.currentTimeMillis()
+        val list = ch?.let { Epg.programmes(it) } ?: emptyList()
+        val i = Epg.indexAt(list, now)
+        val cur = list.getOrNull(i)
+        val tf = DateFormat.getTimeFormat(this)
+        if (cur == null) {
+            nowProg.text = if (ch != null && list.isEmpty() && !Epg.loading) getString(R.string.no_epg) else ""
+            nowProgRow.visibility = View.GONE
+            nowNext.text = ""
+        } else {
+            nowProg.text = cur.title
+            nowProgRow.visibility = View.VISIBLE
+            nowProgStart.text = tf.format(Date(cur.start))
+            nowProgEnd.text = tf.format(Date(cur.stop))
+            nowProgress.progress = ((now - cur.start) * 1000 / (cur.stop - cur.start).coerceAtLeast(1)).toInt()
+            val nx = list.getOrNull(i + 1)
+            nowNext.text = nx?.let { getString(R.string.now_next, tf.format(Date(it.start)), it.title) } ?: ""
+        }
     }
 
     // ---------- категории и каналы ----------
@@ -307,9 +366,6 @@ class MainActivity : Activity() {
         if (idx >= 0) channelsView.setItemChecked(idx, true)
     }
 
-    private val previewRunnable = Runnable { pendingPreview?.let { playPreview(it) } }
-    private var pendingPreview: Channel? = null
-
     private fun setupLists() {
         groupsView.adapter = object : BaseAdapter() {
             override fun getCount() = groups.size
@@ -343,22 +399,18 @@ class MainActivity : Activity() {
                 v.findViewById<TextView>(R.id.number).text = ch.number.toString()
                 v.findViewById<TextView>(R.id.name).text = ch.name
                 v.findViewById<TextView>(R.id.fav).visibility = if (ch.url in favs) View.VISIBLE else View.GONE
+                v.findViewById<TextView>(R.id.arch).visibility = if (ch.hasArchive) View.VISIBLE else View.GONE
                 Logos.load(v.findViewById<ImageView>(R.id.logo), ch.logo)
                 return v
             }
         }
         channelsView.emptyView = null
-        channelsView.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                if (!channelsView.hasFocus()) return
-                // предпросмотр запускается, когда пользователь задержался на канале
-                pendingPreview = shown.getOrNull(pos)
-                main.removeCallbacks(previewRunnable)
-                main.postDelayed(previewRunnable, 700)
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        // OK (или касание) на канале: первый раз — смотреть в окне справа, второй раз — во весь экран
+        channelsView.setOnItemClickListener { _, _, pos, _ ->
+            val ch = shown.getOrNull(pos) ?: return@setOnItemClickListener
+            if (previewChannel?.url == ch.url && player?.playbackState != Player.STATE_IDLE) openFullscreen(pos)
+            else playPreview(ch)
         }
-        channelsView.setOnItemClickListener { _, _, pos, _ -> openFullscreen(pos) }
         channelsView.setOnItemLongClickListener { _, _, pos, _ -> toggleFav(pos); true }
     }
 
@@ -399,13 +451,15 @@ class MainActivity : Activity() {
 
     private fun playPreview(ch: Channel) {
         val p = player ?: run { previewChannel = ch; return }
-        if (previewChannel?.url == ch.url && p.playbackState != Player.STATE_IDLE) return
+        val same = previewChannel?.url == ch.url && p.playbackState != Player.STATE_IDLE
         previewChannel = ch
         Playlist.saveLast(this, ch)
         nowName.text = "${ch.number}. ${ch.name}"
         nowGroup.text = ch.group
-        Playback.play(this, p, ch)
+        // тот же поток уже играет (например, плейлист обновился) — только обновляем подписи
+        if (!same) Playback.play(this, p, ch)
         updateNowStatus()
+        updateEpgInfo()
         markPlaying()
     }
 
@@ -421,7 +475,6 @@ class MainActivity : Activity() {
 
     private fun openFullscreen(pos: Int) {
         if (pos !in shown.indices) return
-        main.removeCallbacks(previewRunnable)
         PlayerActivity.list = shown
         previewChannel = shown[pos]
         Playlist.saveLast(this, shown[pos])
@@ -435,6 +488,9 @@ class MainActivity : Activity() {
             val last = Playlist.channels.firstOrNull { it.url == Playlist.lastUrl }
             if (last != null) {
                 previewChannel = last
+                nowName.text = "${last.number}. ${last.name}"
+                nowGroup.text = last.group
+                updateEpgInfo()
                 val idx = shown.indexOfFirst { it.url == last.url }
                 markPlaying()
                 if (idx >= 0) channelsView.setSelection(idx)
@@ -449,6 +505,9 @@ class MainActivity : Activity() {
             (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_BOOKMARK)
         ) {
             toggleFav(channelsView.selectedItemPosition); return true
+        }
+        if (tv.visibility == View.VISIBLE && keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            player?.let { it.playWhenReady = !it.playWhenReady }; return true
         }
         return super.onKeyDown(keyCode, event)
     }

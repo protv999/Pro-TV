@@ -19,7 +19,10 @@ CREATE TABLE IF NOT EXISTS devices (
   watching    INTEGER NOT NULL DEFAULT 0, -- 1 = смотрит канал
   channel     TEXT NOT NULL DEFAULT '',   -- что смотрит
   app         TEXT NOT NULL DEFAULT '',   -- версия приложения
-  model       TEXT NOT NULL DEFAULT ''    -- модель устройства
+  model       TEXT NOT NULL DEFAULT '',   -- модель устройства
+  epg         TEXT NOT NULL DEFAULT '',   -- своя ссылка на телепрограмму (EPG) от владельца
+  epg_auto    TEXT NOT NULL DEFAULT '',   -- ссылка на EPG, вшитая в плейлист (url-tvg)
+  archive     INTEGER NOT NULL DEFAULT 0  -- сколько каналов с архивом (catchup)
 );
 CREATE INDEX IF NOT EXISTS devices_seen ON devices(seen);
 

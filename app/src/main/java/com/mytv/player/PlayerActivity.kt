@@ -2,18 +2,42 @@ package com.mytv.player
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.format.DateFormat
 import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.BaseAdapter
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.ListView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * Полноэкранный просмотр канала.
- * На пульте: вверх/вниз (или CH+/CH-) — переключение каналов внутри выбранной категории.
+ *
+ * Пульт:
+ *   ▲▼ / CH+ CH-   — переключение каналов (панель скрыта)
+ *   OK             — показать панель; на панели — пауза / продолжить
+ *   ◀ ▶            — перемотка (держите — быстрее). Назад от эфира — архив, если он есть у канала
+ *   ▼ на панели     — кнопки: −30 с, пауза, +30 с, телепрограмма, в эфир
+ *   МЕНЮ / GUIDE   — телепрограмма канала: выберите прошедшую передачу, чтобы посмотреть её из архива
+ *   ⏯ ⏪ ⏩         — медиа-кнопки пульта
+ * На телефоне: касание — панель, ползунок можно тянуть пальцем.
  */
 @UnstableApi
 class PlayerActivity : Activity() {
@@ -22,13 +46,47 @@ class PlayerActivity : Activity() {
         const val EXTRA_INDEX = "index"
         /** Каналы категории, из которой открыли просмотр. */
         var list: List<Channel> = emptyList()
+        private const val DAY = 86_400_000L
+        private const val MIN = 60_000L
     }
 
     private var player: ExoPlayer? = null
     private lateinit var playerView: PlayerView
     private lateinit var title: TextView
+    private lateinit var pauseBadge: View
+    private lateinit var osd: View
+    private lateinit var osdButtons: View
+    private lateinit var osdLogo: ImageView
+    private lateinit var osdChannel: TextView
+    private lateinit var osdTitle: TextView
+    private lateinit var osdDesc: TextView
+    private lateinit var osdMode: TextView
+    private lateinit var osdClock: TextView
+    private lateinit var timeline: TimelineView
+    private lateinit var btnBack: Button
+    private lateinit var btnPause: Button
+    private lateinit var btnFwd: Button
+    private lateinit var btnLive: Button
+    private lateinit var guide: View
+    private lateinit var guideList: ListView
+    private lateinit var guideTitle: TextView
+    private lateinit var guideSub: TextView
+
     private var index = 0
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** Смотрим запись из архива (а не прямой эфир). */
+    private var archive = false
+    /** Настоящее время, с которого началась загруженная запись (позиция плеера 0). */
+    private var archStart = 0L
+    /** Когда поставили на паузу прямой эфир — чтобы продолжить с этого места из архива. */
+    private var pausedAt = 0L
+    /** Куда перематываем, пока пользователь жмёт ◀ ▶ или тянет ползунок. */
+    private var scrub: Long? = null
+    private var noSeekToastAt = 0L
+    private var guideItems: List<Programme> = emptyList()
+    /** Клавиша, нажатие которой обработали сами — её отпускание тоже съедаем. */
+    private var eaten = -1
 
     /** Отметка на сервере «смотрит такой-то канал»: через 15 с после переключения и потом раз в 5 минут. */
     private val ping = object : Runnable {
@@ -39,6 +97,15 @@ class PlayerActivity : Activity() {
             handler.postDelayed(this, 5 * 60_000L)
         }
     }
+    private val hideOsd = Runnable { hideOsd() }
+    private val epgListener: () -> Unit = { updateOsd(); if (guide.visibility == View.VISIBLE) fillGuide(keepPosition = true) }
+    private val commitScrub = Runnable { scrub?.let { t -> scrub = null; timeline.target = null; seekTo(t) } }
+    private val tick = object : Runnable {
+        override fun run() {
+            updateOsd()
+            if (osd.visibility == View.VISIBLE) handler.postDelayed(this, 1000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,9 +113,53 @@ class PlayerActivity : Activity() {
         setContentView(R.layout.activity_player)
         playerView = findViewById(R.id.player_view)
         title = findViewById(R.id.channel_title)
+        pauseBadge = findViewById(R.id.pause_badge)
+        osd = findViewById(R.id.osd)
+        osdButtons = findViewById(R.id.osd_buttons)
+        osdLogo = findViewById(R.id.osd_logo)
+        osdChannel = findViewById(R.id.osd_channel)
+        osdTitle = findViewById(R.id.osd_title)
+        osdDesc = findViewById(R.id.osd_desc)
+        osdMode = findViewById(R.id.osd_mode)
+        osdClock = findViewById(R.id.osd_clock)
+        timeline = findViewById(R.id.timeline)
+        btnBack = findViewById(R.id.btn_back)
+        btnPause = findViewById(R.id.btn_pause)
+        btnFwd = findViewById(R.id.btn_fwd)
+        btnLive = findViewById(R.id.btn_live)
+        guide = findViewById(R.id.guide)
+        guideList = findViewById(R.id.guide_list)
+        guideTitle = findViewById(R.id.guide_title)
+        guideSub = findViewById(R.id.guide_sub)
+
         index = savedInstanceState?.getInt(EXTRA_INDEX) ?: intent.getIntExtra(EXTRA_INDEX, 0)
         // процесс был перезапущен системой — список пуст, вернёмся к главному экрану
-        if (list.isEmpty()) finish()
+        if (list.isEmpty()) { finish(); return }
+
+        // касание экрана (телефон) — показать/скрыть панель
+        findViewById<View>(R.id.root).setOnClickListener {
+            when {
+                guide.visibility == View.VISIBLE -> hideGuide()
+                osd.visibility == View.VISIBLE -> hideOsd()
+                else -> showOsd(focus = false)
+            }
+        }
+        btnBack.setOnClickListener { jump(-30_000L) }
+        btnFwd.setOnClickListener { jump(30_000L) }
+        btnPause.setOnClickListener { togglePause(); keepOsd() }
+        btnLive.setOnClickListener { goLive(); keepOsd() }
+        findViewById<View>(R.id.btn_guide).setOnClickListener { showGuide() }
+        timeline.setOnClickListener { togglePause(); keepOsd() }
+        timeline.onScrub = { t, done ->
+            if (canSeek()) {
+                scrub = clamp(t); timeline.target = scrub; timeline.invalidate(); keepOsd()
+                if (done) { handler.removeCallbacks(commitScrub); commitScrub.run() }
+            } else if (done) noSeekToast()
+        }
+        // узкий экран телефона — телепрограмма на всю ширину
+        if (resources.configuration.screenWidthDp < 560) guide.layoutParams = guide.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+        guideList.adapter = guideAdapter
+        guideList.setOnItemClickListener { _, _, pos, _ -> pickProgramme(pos) }
     }
 
     override fun onStart() {
@@ -57,19 +168,38 @@ class PlayerActivity : Activity() {
         val p = Playback.create(this)
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    // долго стояли на паузе — эфир «уехал», догоняем
+                    p.seekToDefaultPosition(); p.prepare(); return
+                }
+                if (archive) {
+                    toast(getString(R.string.archive_error))
+                    goLive(); return
+                }
                 title.animate().cancel()
                 title.text = getString(R.string.play_error, current().name)
                 title.alpha = 1f
             }
+            override fun onPlaybackStateChanged(state: Int) {
+                // запись закончилась — продолжаем со следующего момента (или возвращаемся в эфир)
+                if (state == Player.STATE_ENDED && archive) {
+                    val d = p.duration
+                    seekTo(if (d != C.TIME_UNSET && d > 0) archStart + d else System.currentTimeMillis())
+                }
+                updateOsd()
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) = updateOsd()
         })
         playerView.player = p
         player = p
+        Epg.onUpdate = epgListener
         playChannel()
     }
 
     override fun onStop() {
         super.onStop()
-        handler.removeCallbacks(ping)
+        handler.removeCallbacksAndMessages(null)
+        if (Epg.onUpdate === epgListener) Epg.onUpdate = null
         playerView.player = null
         player?.release()
         player = null
@@ -82,21 +212,126 @@ class PlayerActivity : Activity() {
 
     private fun current() = list[index.coerceIn(0, list.size - 1)]
 
-    private fun playChannel() {
+    // ---------- эфир и архив ----------
+
+    private fun playChannel(showName: Boolean = true) {
         val p = player ?: return
         val ch = current()
         Playlist.saveLast(this, ch)
+        archive = false; pausedAt = 0; scrub = null; timeline.target = null
         Playback.play(this, p, ch)
-        showTitle("${ch.number}. ${ch.name}")
+        pauseBadge.visibility = View.GONE
+        if (showName) showTitle("${ch.number}. ${ch.name}")
         handler.removeCallbacks(ping)
         handler.postDelayed(ping, 15_000L)
+        updateOsd()
     }
 
-    private fun showTitle(text: String) {
-        title.text = text
-        title.animate().cancel()
-        title.alpha = 1f
-        title.animate().alpha(0f).setStartDelay(3000).setDuration(500).start()
+    private fun goLive() { if (archive || pausedAt > 0 || player?.playWhenReady == false) playChannel(showName = false) }
+
+    /** Смотреть запись канала с момента [from] (настоящее время, мс). */
+    private fun startArchive(from: Long) {
+        val p = player ?: return
+        val ch = current()
+        val now = System.currentTimeMillis()
+        val t = from.coerceIn(now - ch.catchupDays * DAY, now - MIN)
+        val prog = Epg.at(ch, t)
+        // конец записи: конец передачи (или +2 часа без телепрограммы), но не позже «сейчас»
+        var end = minOf(now, if (prog != null) maxOf(prog.stop, t + 30 * MIN) else t + 120 * MIN)
+        if (end - t < MIN) end = now
+        archive = true; archStart = t; pausedAt = 0
+        Playback.play(this, p, ch, Catchup.url(ch, t, end, now))
+        pauseBadge.visibility = View.GONE
+        updateOsd()
+    }
+
+    /** Фильм/запись с известной длиной (не эфир) — перематывается как обычное видео. */
+    private fun isVod(): Boolean {
+        val p = player ?: return false
+        return !archive && !p.isCurrentMediaItemLive && p.duration != C.TIME_UNSET && p.duration > 0
+    }
+
+    private fun canSeek() = current().hasArchive || isVod()
+
+    /** Что показывается сейчас, в настоящем времени. Для фильма — позиция от начала. */
+    private fun position(): Long {
+        val p = player
+        return when {
+            isVod() -> p?.currentPosition ?: 0
+            archive -> archStart + (p?.currentPosition ?: 0)
+            pausedAt > 0 -> pausedAt
+            else -> System.currentTimeMillis()
+        }
+    }
+
+    private fun clamp(t: Long): Long {
+        if (isVod()) return t.coerceIn(0, player?.duration ?: 0)
+        val now = System.currentTimeMillis()
+        return t.coerceIn(now - current().catchupDays * DAY, now)
+    }
+
+    private fun seekTo(target: Long) {
+        val p = player ?: return
+        val ch = current()
+        if (isVod()) { p.seekTo(target.coerceIn(0, p.duration)); return }
+        if (!ch.hasArchive) { noSeekToast(); return }
+        val now = System.currentTimeMillis()
+        if (target >= now - 10_000L) { goLive(); return }
+        val limit = now - ch.catchupDays * DAY
+        val t = if (target < limit) { toast(getString(R.string.archive_limit, ch.catchupDays)); limit + MIN } else target
+        if (archive && p.isCurrentMediaItemSeekable) {
+            val d = p.duration
+            if (d != C.TIME_UNSET && t >= archStart && t <= archStart + d - 3000) {
+                p.seekTo(t - archStart); p.play(); pauseBadge.visibility = View.GONE; updateOsd(); return
+            }
+        }
+        startArchive(t)
+    }
+
+    private fun jump(delta: Long) {
+        if (!canSeek()) { noSeekToast(); return }
+        seekTo(clamp(position() + delta))
+        keepOsd()
+    }
+
+    private fun togglePause() {
+        val p = player ?: return
+        val ch = current()
+        if (p.playWhenReady) {
+            if (!archive && !isVod()) pausedAt = System.currentTimeMillis()
+            p.pause()
+            pauseBadge.visibility = View.VISIBLE
+        } else {
+            pauseBadge.visibility = View.GONE
+            val paused = pausedAt
+            pausedAt = 0
+            // эфир стоял на паузе: продолжаем с того же места из архива, если он есть
+            if (!archive && ch.hasArchive && paused > 0 && System.currentTimeMillis() - paused > 10_000L) startArchive(paused)
+            else p.play()
+        }
+        updateOsd()
+    }
+
+    /** ◀ ▶ с пульта: шаг растёт, пока кнопку держат. Перемотка выполняется, когда кнопку отпустили. */
+    private fun scrubKey(dir: Int, repeat: Int) {
+        if (!canSeek()) { noSeekToast(); return }
+        val step = when {
+            repeat < 3 -> 15_000L
+            repeat < 10 -> MIN
+            repeat < 25 -> 5 * MIN
+            else -> 15 * MIN
+        }
+        scrub = clamp((scrub ?: position()) + dir * step)
+        timeline.target = scrub
+        if (osd.visibility != View.VISIBLE) showOsd() else keepOsd()
+        updateOsd()
+        handler.removeCallbacks(commitScrub)
+        handler.postDelayed(commitScrub, 900)
+    }
+
+    private fun noSeekToast() {
+        val now = System.currentTimeMillis()
+        if (now - noSeekToastAt > 3000) { noSeekToastAt = now; toast(getString(R.string.no_archive)) }
     }
 
     private fun switchBy(delta: Int) {
@@ -106,12 +341,224 @@ class PlayerActivity : Activity() {
         playChannel()
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { switchBy(-1); return true }
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { switchBy(1); return true }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> { showTitle("${current().number}. ${current().name}"); return true }
-        }
-        return super.onKeyDown(keyCode, event)
+    // ---------- панель ----------
+
+    private fun showOsd(focus: Boolean = true) {
+        osd.visibility = View.VISIBLE
+        if (focus && !osdButtons.hasFocus()) timeline.requestFocus()
+        handler.removeCallbacks(tick); tick.run()
+        keepOsd()
     }
+
+    private fun keepOsd() {
+        handler.removeCallbacks(hideOsd)
+        handler.postDelayed(hideOsd, 7000)
+    }
+
+    private fun hideOsd() {
+        osd.visibility = View.GONE
+        handler.removeCallbacks(hideOsd)
+        handler.removeCallbacks(tick)
+    }
+
+    private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+
+    private fun updateOsd() {
+        if (osd.visibility != View.VISIBLE) return
+        val p = player ?: return
+        val ch = current()
+        val now = System.currentTimeMillis()
+        val vod = isVod()
+        val pos = position()
+        val at = scrub ?: pos
+        val prog = if (vod) null else Epg.at(ch, at)
+
+        osdChannel.text = "${ch.number}. ${ch.name}"
+        Logos.load(osdLogo, ch.logo)
+        osdTitle.text = prog?.title ?: if (vod) ch.name else getString(R.string.no_epg)
+        osdDesc.text = prog?.let { "${clockFmt.format(Date(it.start))} – ${clockFmt.format(Date(it.stop))}" + (if (it.desc.isNotEmpty()) "  ·  ${it.desc}" else "") } ?: ""
+        osdClock.text = clockFmt.format(Date(now))
+        val paused = !p.playWhenReady
+        osdMode.text = getString(when { paused -> R.string.mode_paused; archive -> R.string.mode_archive; else -> R.string.mode_live })
+        osdMode.setBackgroundResource(if (archive || paused) R.drawable.pill_archive else R.drawable.pill_live)
+        osdMode.visibility = if (vod && !paused) View.GONE else View.VISIBLE
+        btnPause.setText(if (paused) R.string.osd_play else R.string.osd_pause)
+        btnLive.visibility = if (archive || paused) View.VISIBLE else View.GONE
+        val seekable = canSeek()
+        btnBack.visibility = if (seekable) View.VISIBLE else View.GONE
+        btnFwd.visibility = if (seekable) View.VISIBLE else View.GONE
+
+        // шкала: передача целиком; без телепрограммы — час вокруг текущего момента
+        if (vod) {
+            timeline.winStart = 0; timeline.winEnd = p.duration; timeline.now = p.duration; timeline.availFrom = 0
+        } else if (prog != null) {
+            timeline.winStart = prog.start; timeline.winEnd = prog.stop
+        } else {
+            val s = (at - 45 * MIN) / (15 * MIN) * (15 * MIN)
+            timeline.winStart = s; timeline.winEnd = s + 60 * MIN
+        }
+        if (!vod) {
+            timeline.now = now
+            timeline.availFrom = if (ch.hasArchive) now - ch.catchupDays * DAY else now
+        }
+        timeline.utc = vod
+        timeline.pos = pos
+        timeline.invalidate()
+    }
+
+    private fun showTitle(text: String) {
+        title.text = text
+        title.animate().cancel()
+        title.alpha = 1f
+        title.animate().alpha(0f).setStartDelay(3000).setDuration(500).start()
+    }
+
+    // ---------- телепрограмма канала ----------
+
+    private fun showGuide() {
+        hideOsd()
+        guide.visibility = View.VISIBLE
+        fillGuide(keepPosition = false)
+        guideList.requestFocus()
+    }
+
+    private fun hideGuide() {
+        guide.visibility = View.GONE
+    }
+
+    private fun fillGuide(keepPosition: Boolean) {
+        val ch = current()
+        val now = System.currentTimeMillis()
+        val back = if (ch.hasArchive) ch.catchupDays * DAY else 12 * 3600_000L
+        guideItems = Epg.programmes(ch).filter { it.stop > now - back && it.start < now + DAY }
+        guideTitle.text = "${ch.number}. ${ch.name}"
+        guideSub.text = when {
+            guideItems.isEmpty() -> getString(if (Epg.loading) R.string.epg_loading else R.string.guide_empty)
+            ch.hasArchive -> getString(R.string.guide_sub_archive, ch.catchupDays)
+            else -> getString(R.string.guide_sub_noarchive)
+        }
+        guideAdapter.notifyDataSetChanged()
+        if (!keepPosition) {
+            val i = Epg.indexAt(guideItems, position())
+            guideList.setSelection(if (i >= 0) i else guideItems.indexOfFirst { it.start > now }.coerceAtLeast(0))
+        }
+    }
+
+    private fun pickProgramme(pos: Int) {
+        val prog = guideItems.getOrNull(pos) ?: return
+        val ch = current()
+        val now = System.currentTimeMillis()
+        when {
+            prog.start > now -> toast(getString(R.string.not_started))
+            ch.hasArchive && prog.start >= now - ch.catchupDays * DAY -> { hideGuide(); startArchive(prog.start); showOsd() }
+            prog.isNow(now) -> { hideGuide(); goLive() }
+            else -> toast(getString(R.string.no_archive))
+        }
+    }
+
+    private val dayFmt = SimpleDateFormat("EE, d MMM", Locale.getDefault())
+
+    private fun dayLabel(t: Long): String {
+        val c = Calendar.getInstance()
+        val today = c.get(Calendar.YEAR) * 400 + c.get(Calendar.DAY_OF_YEAR)
+        c.timeInMillis = t
+        return when (c.get(Calendar.YEAR) * 400 + c.get(Calendar.DAY_OF_YEAR) - today) {
+            0 -> getString(R.string.today)
+            -1 -> getString(R.string.yesterday)
+            1 -> getString(R.string.tomorrow)
+            else -> dayFmt.format(Date(t))
+        }
+    }
+
+    private val guideAdapter = object : BaseAdapter() {
+        override fun getCount() = guideItems.size
+        override fun getItem(p: Int) = guideItems[p]
+        override fun getItemId(p: Int) = p.toLong()
+        override fun getView(p: Int, convert: View?, parent: ViewGroup): View {
+            val v = convert ?: LayoutInflater.from(parent.context).inflate(R.layout.item_programme, parent, false)
+            val prog = guideItems[p]
+            val ch = current()
+            val now = System.currentTimeMillis()
+            val watching = prog.isNow(position()) && (archive || pausedAt > 0)
+            v.findViewById<TextView>(R.id.p_time).text = DateFormat.getTimeFormat(this@PlayerActivity).format(Date(prog.start))
+            v.findViewById<TextView>(R.id.p_day).text = dayLabel(prog.start)
+            v.findViewById<TextView>(R.id.p_title).apply {
+                text = prog.title
+                setTextColor(when {
+                    watching -> 0xFFFF9F2E.toInt()
+                    prog.start > now -> 0xFF8E98B5.toInt()
+                    else -> 0xFFEEF1F8.toInt()
+                })
+            }
+            val mark = v.findViewById<TextView>(R.id.p_mark)
+            when {
+                prog.isNow(now) -> { mark.setText(R.string.mark_now); mark.setBackgroundResource(R.drawable.pill_live); mark.visibility = View.VISIBLE }
+                prog.stop <= now && ch.hasArchive && prog.start >= now - ch.catchupDays * DAY -> {
+                    mark.setText(R.string.mark_archive); mark.background = null; mark.setTextColor(0xFFFF9F2E.toInt()); mark.visibility = View.VISIBLE
+                }
+                else -> mark.visibility = View.GONE
+            }
+            if (prog.isNow(now)) mark.setTextColor(0xFFFFFFFF.toInt())
+            return v
+        }
+    }
+
+    // ---------- пульт ----------
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val key = event.keyCode
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (key == eaten) { eaten = -1; return true }
+            return super.dispatchKeyEvent(event)
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+        if (handleKey(key, event)) { eaten = key; return true }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleKey(key: Int, e: KeyEvent): Boolean {
+        val guideOn = guide.visibility == View.VISIBLE
+        val osdOn = osd.visibility == View.VISIBLE
+        if (guideOn) {
+            if (key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_MENU || key == KeyEvent.KEYCODE_GUIDE || key == KeyEvent.KEYCODE_DPAD_LEFT) {
+                hideGuide(); return true
+            }
+            return false // список передач — обычная навигация
+        }
+        when (key) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> { togglePause(); showOsd(focus = false); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (player?.playWhenReady == false) togglePause(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (player?.playWhenReady == true) togglePause(); showOsd(focus = false); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { scrubKey(-1, e.repeatCount); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { scrubKey(1, e.repeatCount); return true }
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_PROG_BLUE -> { showGuide(); return true }
+            KeyEvent.KEYCODE_CHANNEL_UP -> { switchBy(-1); return true }
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> { switchBy(1); return true }
+            KeyEvent.KEYCODE_INFO -> { showOsd(); return true }
+        }
+        if (osdOn && osdButtons.hasFocus()) {
+            keepOsd()
+            if (key == KeyEvent.KEYCODE_DPAD_UP) { timeline.requestFocus(); return true }
+            if (key == KeyEvent.KEYCODE_BACK) { hideOsd(); return true }
+            return false // кнопки: ◀ ▶ между кнопками, OK — нажать
+        }
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> { scrubKey(-1, e.repeatCount); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { scrubKey(1, e.repeatCount); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { if (osdOn) hideOsd() else switchBy(-1); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (osdOn) { btnPause.requestFocus(); keepOsd() } else switchBy(1)
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                if (e.repeatCount > 0) return true
+                if (osdOn) { togglePause(); keepOsd() } else showOsd()
+                return true
+            }
+            KeyEvent.KEYCODE_BACK -> if (osdOn) { hideOsd(); return true }
+        }
+        return false
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }

@@ -2,7 +2,7 @@
 //
 // Приложение:
 //   POST /api/register  {id}         -> {code}        — устройство получает свой 6-значный код
-//   GET  /api/state?id=&v=&m=&w=&ch=  -> {code, ready, url, updated, hidden}
+//   GET  /api/state?id=&v=&m=&w=&ch=  -> {code, ready, url, updated, hidden, epg}
 //        v — версия приложения, m — модель, w=1 — сейчас смотрит, ch — какой канал
 //   GET  /api/m3u?id=                -> текст плейлиста (если он загружен файлом)
 //
@@ -11,8 +11,8 @@
 //   GET  /api/admin/clients           все клиенты
 //   GET  /api/admin/client?code=      один клиент полностью
 //   POST /api/admin/upload?code=      файл плейлиста (тело запроса — сам файл)
-//   POST /api/admin/assign            {code, note, kind:'url'|'file', url, fileName, channels, groups}
-//   POST /api/admin/note|hidden|summary|clear|delete|move
+//   POST /api/admin/assign            {code, note, kind:'url'|'file', url, fileName, channels, groups, epg, epgAuto, archive}
+//   POST /api/admin/note|epg|hidden|summary|clear|delete|move
 //   GET  /api/admin/m3u?code=         скачать файл плейлиста клиента
 //   GET  /api/admin/fetch?url=        загрузить плейлист по ссылке (чтобы панель посчитала каналы)
 //   GET  /api/admin/status            статус сервиса
@@ -104,7 +104,8 @@ async function state(url, env) {
   }
   const ready = dev.kind !== "";
   const playlist = dev.kind === "file" ? new URL("/api/m3u?id=" + id, url.origin).toString() : dev.url;
-  return json({ code: dev.code, ready, name: "", url: ready ? playlist : "", updated: dev.updated, hidden: ready ? parse(dev.hidden, []) : [] });
+  return json({ code: dev.code, ready, name: "", url: ready ? playlist : "", updated: dev.updated, hidden: ready ? parse(dev.hidden, []) : [],
+    epg: ready ? dev.epg || "" : "" });
 }
 
 async function m3u(url, env) {
@@ -135,6 +136,7 @@ async function checkAdmin(req, env) {
 }
 
 const CLIENT_COLS = `code, note, kind, url, file_name AS fileName, channels, json_array_length(group_list) AS groups,
+  epg, epg_auto AS epgAuto, archive,
   json_array_length(hidden) AS hiddenGroups, created, assigned, updated, seen, watching, channel, app, model`;
 
 const ADMIN = {
@@ -201,11 +203,13 @@ const ADMIN = {
     } else if (!(await env.DB.get("m3u:" + dev.id, "stream"))) {
       return json({ error: "Файл не загрузился, попробуйте ещё раз" }, 400);
     }
+    const epg = String(b.epg || "").trim();
+    if (epg && !/^https?:\/\//i.test(epg)) return json({ error: "Ссылка на EPG должна начинаться с http:// или https://" }, 400);
     const now = Date.now();
     await env.SQL.prepare(`UPDATE devices SET note = ?, kind = ?, url = ?, file_name = ?, channels = ?, group_list = ?,
-        hidden = '[]', assigned = ?, updated = ? WHERE id = ?`)
+        hidden = '[]', epg = ?, epg_auto = ?, archive = ?, assigned = ?, updated = ? WHERE id = ?`)
       .bind(String(b.note ?? dev.note).slice(0, 500), kind, kind === "url" ? link : "", kind === "file" ? String(b.fileName || "").slice(0, 200) : "",
-        num(b.channels), groupsJson(b.groups), now, now, dev.id).run();
+        num(b.channels), groupsJson(b.groups), epg.slice(0, 1000), String(b.epgAuto || "").slice(0, 1000), num(b.archive), now, now, dev.id).run();
     return json({ ok: true });
   },
 
@@ -214,6 +218,17 @@ const ADMIN = {
     const dev = await byCode(env, b.code);
     if (!dev) return json({ error: "Клиент не найден" }, 404);
     await env.SQL.prepare("UPDATE devices SET note = ? WHERE id = ?").bind(String(b.note || "").slice(0, 500), dev.id).run();
+    return json({ ok: true });
+  },
+
+  // своя ссылка на телепрограмму (EPG). Приложение подхватит её при следующей проверке (до 5 минут)
+  async "POST epg"(req, env) {
+    const b = await req.json().catch(() => ({}));
+    const dev = await byCode(env, b.code);
+    if (!dev) return json({ error: "Клиент не найден" }, 404);
+    const epg = String(b.epg || "").trim();
+    if (epg && !/^https?:\/\//i.test(epg)) return json({ error: "Ссылка на EPG должна начинаться с http:// или https://" }, 400);
+    await env.SQL.prepare("UPDATE devices SET epg = ? WHERE id = ?").bind(epg.slice(0, 1000), dev.id).run();
     return json({ ok: true });
   },
 
@@ -232,7 +247,8 @@ const ADMIN = {
     const b = await req.json().catch(() => ({}));
     const dev = await byCode(env, b.code);
     if (!dev) return json({ error: "Клиент не найден" }, 404);
-    await env.SQL.prepare("UPDATE devices SET channels = ?, group_list = ? WHERE id = ?").bind(num(b.channels), groupsJson(b.groups), dev.id).run();
+    await env.SQL.prepare("UPDATE devices SET channels = ?, group_list = ?, epg_auto = ?, archive = ? WHERE id = ?")
+      .bind(num(b.channels), groupsJson(b.groups), String(b.epgAuto || "").slice(0, 1000), num(b.archive), dev.id).run();
     return json({ ok: true });
   },
 
@@ -242,7 +258,7 @@ const ADMIN = {
     if (!dev) return json({ error: "Клиент не найден" }, 404);
     await env.DB.delete("m3u:" + dev.id);
     await env.SQL.prepare(`UPDATE devices SET kind = '', url = '', file_name = '', channels = 0, group_list = '[]', hidden = '[]',
-        updated = ? WHERE id = ?`).bind(Date.now(), dev.id).run();
+        epg = '', epg_auto = '', archive = 0, updated = ? WHERE id = ?`).bind(Date.now(), dev.id).run();
     return json({ ok: true });
   },
 
@@ -269,8 +285,9 @@ const ADMIN = {
     }
     await env.SQL.batch([
       env.SQL.prepare(`UPDATE devices SET note = ?, kind = ?, url = ?, file_name = ?, channels = ?, group_list = ?, hidden = ?,
-          assigned = ?, updated = ? WHERE id = ?`)
-        .bind(from.note, from.kind, from.url, from.file_name, from.channels, from.group_list, from.hidden, from.assigned || Date.now(), Date.now(), to.id),
+          epg = ?, epg_auto = ?, archive = ?, assigned = ?, updated = ? WHERE id = ?`)
+        .bind(from.note, from.kind, from.url, from.file_name, from.channels, from.group_list, from.hidden,
+          from.epg || "", from.epg_auto || "", from.archive || 0, from.assigned || Date.now(), Date.now(), to.id),
       env.SQL.prepare("DELETE FROM devices WHERE id = ?").bind(from.id),
     ]);
     await env.DB.delete("m3u:" + from.id);

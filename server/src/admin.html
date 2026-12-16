@@ -236,6 +236,9 @@
         <div class="tabs"><button id="tUrl" class="on">Ссылка на M3U / M3U8</button><button id="tFile">Файл M3U / M3U8</button></div>
         <div id="pUrl"><label for="url">Ссылка на плейлист</label><input id="url" type="url" placeholder="https://..."></div>
         <div id="pFile" class="hidden"><label for="file">Файл плейлиста</label><input id="file" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain"></div>
+        <label for="epg">Ссылка на источник EPG (необязательно)</label>
+        <input id="epg" type="url" placeholder="https://.../epg.xml.gz">
+        <p class="muted" style="margin:6px 0 0; font-size:13px">Телепрограмма в формате XMLTV (.xml или .xml.gz). Если EPG уже вшит в плейлист (url-tvg), он подключится сам — ваша ссылка добавится к нему.</p>
         <div class="row" style="margin-top:20px">
           <button class="btn" id="send">Добавить плейлист</button>
           <button class="btn ghost" id="resetForm">Очистить</button>
@@ -357,8 +360,16 @@ function playlistCell(c) {
   if (!c.kind) return '<span class="badge wait">Ждёт плейлист</span>';
   const type = c.kind === "file" ? "Файл" : "Ссылка";
   const hid = c.hiddenGroups ? " · скрыто " + c.hiddenGroups : "";
-  return type + '<span class="sub">' + (c.channels ? chs(c.channels) + " · " + grs(c.groups) : "каналы не посчитаны") + hid + "</span>";
+  const extra = (c.epg || c.epgAuto ? " · EPG" : "") + (c.archive ? " · архив" : "");
+  return type + '<span class="sub">' + (c.channels ? chs(c.channels) + " · " + grs(c.groups) : "каналы не посчитаны") + hid + extra + "</span>";
 }
+function epgText(auto, own) {
+  if (auto && own) return "Телепрограмма: из плейлиста + ваша ссылка";
+  if (auto) return "Телепрограмма: найдена в плейлисте";
+  if (own) return "Телепрограмма: ваша ссылка";
+  return "Телепрограммы нет";
+}
+function archText(n) { return n ? "Архив есть у " + chs(n) : "Архива в плейлисте нет"; }
 const OK_ICON = '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" fill="#0aac23"/><path d="m7 12.5 3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ERR_ICON = '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" fill="#dc3c3d"/><path d="m8 8 8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
 function result(el, kind, text) {
@@ -369,10 +380,16 @@ function result(el, kind, text) {
 // разбор M3U в браузере (так же, как в приложении)
 function parseM3U(text) {
   const out = []; const groups = new Map();
-  let name = "", group = "", extgrp = "", pending = false;
+  let name = "", group = "", extgrp = "", pending = false, arch = false, archive = 0, epgAuto = "", headCatchup = false;
   for (let line of text.split(/\r?\n/)) {
     line = line.trim().replace(/^﻿/, "");
     if (!line) continue;
+    if (/^#EXTM3U/i.test(line)) {
+      // телепрограмма и архив, общие для всего плейлиста
+      const t = /(?:url-tvg|x-tvg-url)="([^"]*)"/i.exec(line); if (t && !epgAuto) epgAuto = t[1].trim();
+      headCatchup = /\scatchup(?:-type)?="(?!no|off|none|"|0")[^"]*"/i.test(line) || /\scatchup-source="[^"]+"/i.test(line);
+      continue;
+    }
     if (/^#EXTINF/i.test(line)) {
       let q = false, comma = -1;
       for (let i = 0; i < line.length; i++) { const ch = line[i]; if (ch === '"') q = !q; else if (ch === "," && !q) { comma = i; break; } }
@@ -380,6 +397,8 @@ function parseM3U(text) {
       name = comma >= 0 ? line.slice(comma + 1).trim() : "";
       const m = /group-title="([^"]*)"/i.exec(head); group = m ? m[1] : "";
       if (!name) { const t = /tvg-name="([^"]*)"/i.exec(head); name = t ? t[1] : ""; }
+      const ct = /\scatchup(?:-type)?="([^"]*)"/i.exec(head), cd = /\s(?:catchup-days|tvg-rec|timeshift)="(\d+)"/i.exec(head);
+      arch = ct ? !/^(no|off|none|0|)$/i.test(ct[1]) : (headCatchup || !!(cd && +cd[1] > 0));
       extgrp = ""; pending = true;
     } else if (/^#EXTGRP:/i.test(line)) extgrp = line.slice(line.indexOf(":") + 1).trim();
     else if (line.startsWith("#")) continue;
@@ -388,10 +407,11 @@ function parseM3U(text) {
       const g = group || extgrp || "Без категории";
       out.push({ n: out.length + 1, name: name || "Канал " + (out.length + 1), group: g, url: line });
       groups.set(g, (groups.get(g) || 0) + 1);
-      name = ""; group = ""; extgrp = ""; pending = false;
+      if (pending ? arch : headCatchup) archive++;
+      name = ""; group = ""; extgrp = ""; pending = false; arch = false;
     }
   }
-  return { channels: out, groups: [...groups.entries()] };
+  return { channels: out, groups: [...groups.entries()], epgAuto: epgAuto.slice(0, 1000), archive };
 }
 async function loadPlaylist(c) {
   const text = c.kind === "file" ? await api("/api/admin/m3u?code=" + c.code, { text: true })
@@ -551,7 +571,7 @@ function setMode(m) {
 $("code").oninput = () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); showEditing(); };
 $("journalN").value = localStorage.getItem("ptv_journal") || "5";
 $("journalN").onchange = () => { localStorage.setItem("ptv_journal", $("journalN").value); renderJournal(); };
-$("resetForm").onclick = () => { $("code").value = ""; $("note").value = ""; $("url").value = ""; $("file").value = ""; $("sendResult").innerHTML = ""; showEditing(); };
+$("resetForm").onclick = () => { $("code").value = ""; $("note").value = ""; $("url").value = ""; $("epg").value = ""; $("file").value = ""; $("sendResult").innerHTML = ""; showEditing(); };
 
 async function loadConnect() {
   try { clients = (await api("/api/admin/clients")).clients; } catch (e) { $("journal").innerHTML = '<tr><td colspan="6" class="empty bad">' + esc(e.message) + "</td></tr>"; return; }
@@ -580,7 +600,7 @@ function pick(code) {
   const c = clients.find((x) => x.code === code);
   go("connect");
   setTimeout(() => {
-    $("code").value = code; $("note").value = c ? c.note : ""; $("sendResult").innerHTML = "";
+    $("code").value = code; $("note").value = c ? c.note : ""; $("epg").value = c ? c.epg || "" : ""; $("sendResult").innerHTML = "";
     if (c && c.kind === "url") { setMode("url"); $("url").value = c.url; }
     if (c && c.kind === "file") setMode("file");
     showEditing(); window.scrollTo({ top: 0, behavior: "smooth" }); $("code").focus();
@@ -608,10 +628,13 @@ $("send").onclick = async () => {
     }
     const pl = parseM3U(text);
     if (!pl.channels.length) throw new Error("в плейлисте не найдено ни одного канала");
+    const epg = $("epg").value.trim();
+    if (epg && !/^https?:\/\//i.test(epg)) throw new Error("ссылка на EPG должна начинаться с http:// или https://");
     if (mode === "file") { result(out, "busy", "Загружаю файл…"); await api("/api/admin/upload?code=" + code, { body: $("file").files[0] }); }
     await api("/api/admin/assign", { body: { code, note: $("note").value.trim(), kind: mode, url: $("url").value.trim(), fileName,
-      channels: pl.channels.length, groups: pl.groups } });
+      channels: pl.channels.length, groups: pl.groups, epg, epgAuto: pl.epgAuto, archive: pl.archive } });
     result(out, "ok", "Успешно добавлено: " + chs(pl.channels.length) + ", " + grs(pl.groups.length));
+    out.insertAdjacentHTML("beforeend", '<div class="muted" style="margin-top:6px; font-size:13px">' + esc(epgText(pl.epgAuto, epg) + " · " + archText(pl.archive)) + "</div>");
     clients = (await api("/api/admin/clients")).clients;
     renderJournal(); renderFresh(); showEditing();
   } catch (e) {
@@ -708,7 +731,11 @@ async function openClient(code) {
     (c.kind === "url" ? '<dt>Ссылка</dt><dd><a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.url) + '</a> <button class="btn ghost sm" id="d-copy">Копировать</button></dd>'
                       : '<dt>Файл</dt><dd>' + esc(c.fileName || "playlist.m3u") + ' <button class="btn ghost sm" id="d-dl">Скачать</button></dd>') +
     "<dt>Каналов</dt><dd>" + (c.channels ? fmtN(c.channels) : "—") + "</dd><dt>Групп</dt><dd>" + (c.groups || "—") + (c.hiddenGroups ? " (скрыто " + c.hiddenGroups + ")" : "") +
-    "</dd><dt>Добавлен</dt><dd>" + dt(c.assigned) + "</dd><dt>Последнее изменение</dt><dd>" + dt(c.updated) + "</dd></dl>";
+    "</dd><dt>Архив</dt><dd>" + (c.archive ? "есть у " + chs(c.archive) : "нет") +
+    "</dd><dt>EPG из плейлиста</dt><dd>" + (c.epgAuto ? '<span style="word-break:break-all">' + esc(c.epgAuto) + "</span>" : '<span class="muted">нет</span>') +
+    "</dd><dt>Добавлен</dt><dd>" + dt(c.assigned) + "</dd><dt>Последнее изменение</dt><dd>" + dt(c.updated) + "</dd></dl>" +
+    '<label for="d-epg">Своя ссылка на EPG</label><div class="row"><input id="d-epg" type="url" placeholder="https://.../epg.xml.gz" value="' + esc(c.epg || "") +
+    '" style="flex:1; min-width:220px"><button class="btn ghost sm" id="d-save-epg">Сохранить</button><span id="d-epg-res"></span></div>';
   d.innerHTML =
     '<div class="d-head"><h2>Клиент <span>' + c.code + '</span></h2><button class="x" onclick="closeDrawer()" aria-label="Закрыть">×</button></div>' +
     '<div class="card"><h2>Сведения</h2><dl class="kv">' +
@@ -735,6 +762,10 @@ async function openClient(code) {
   if ($("d-copy")) $("d-copy").onclick = () => navigator.clipboard.writeText(c.url).then(() => { $("d-copy").textContent = "Скопировано"; });
   if ($("d-dl")) $("d-dl").onclick = downloadFile;
   if ($("d-move")) $("d-move").onclick = moveClient;
+  if ($("d-save-epg")) $("d-save-epg").onclick = async () => {
+    try { await api("/api/admin/epg", { body: { code: c.code, epg: $("d-epg").value.trim() } }); result($("d-epg-res"), "ok", "Сохранено, ТВ подхватит в течение 5 минут"); refreshListsQuietly(); }
+    catch (e) { result($("d-epg-res"), "err", e.message); }
+  };
   if (c.kind) loadDrawerPlaylist(c);
 }
 
@@ -763,8 +794,8 @@ async function loadDrawerPlaylist(c) {
   catch (e) { $("g-box").innerHTML = '<div class="bad">Не удалось загрузить плейлист: ' + esc(e.message) + "</div>"; $("ch-box").innerHTML = ""; return; }
   if (drawerCode !== c.code) return;
   // старые записи: каналы ещё не посчитаны — сохраняем
-  if (!c.channels || c.channels !== drawerPl.channels.length) {
-    api("/api/admin/summary", { body: { code: c.code, channels: drawerPl.channels.length, groups: drawerPl.groups } }).then(refreshListsQuietly).catch(() => {});
+  if (!c.channels || c.channels !== drawerPl.channels.length || (c.epgAuto || "") !== drawerPl.epgAuto || (c.archive || 0) !== drawerPl.archive) {
+    api("/api/admin/summary", { body: { code: c.code, channels: drawerPl.channels.length, groups: drawerPl.groups, epgAuto: drawerPl.epgAuto, archive: drawerPl.archive } }).then(refreshListsQuietly).catch(() => {});
   }
   const hidden = new Set(c.hidden);
   $("g-box").innerHTML = '<div class="glist">' + drawerPl.groups.map(([g, n], i) =>

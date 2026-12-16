@@ -22,6 +22,8 @@ object Server {
         val url: String,
         val updated: Long,
         val hidden: List<String>,
+        /** Своя ссылка владельца на телепрограмму (EPG), может быть пустой. */
+        val epg: String = "",
     )
 
     private const val PREFS = "pro_tv"
@@ -103,7 +105,7 @@ object Server {
         if (status != 200) error("сервер ответил $status")
         val j = JSONObject(body)
         val hidden = j.optJSONArray("hidden")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
-        val st = State(j.getString("code"), j.optBoolean("ready"), j.optString("url"), j.optLong("updated"), hidden)
+        val st = State(j.getString("code"), j.optBoolean("ready"), j.optString("url"), j.optLong("updated"), hidden, j.optString("epg"))
         saveCode(ctx, st.code)
         return st
     }
@@ -132,7 +134,7 @@ object Server {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun open(url: String): HttpURLConnection {
+    fun open(url: String): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000
         c.readTimeout = 30_000
