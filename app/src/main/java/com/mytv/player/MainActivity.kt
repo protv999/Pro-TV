@@ -17,6 +17,7 @@ import android.widget.AdapterView
 import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
@@ -58,11 +59,9 @@ class MainActivity : Activity() {
     private lateinit var pageSettings: View
     private lateinit var hintBar: View
     private lateinit var nowProg: TextView
-    private lateinit var nowProgRow: View
-    private lateinit var nowProgStart: TextView
-    private lateinit var nowProgEnd: TextView
-    private lateinit var nowProgress: android.widget.ProgressBar
-    private lateinit var nowNext: TextView
+    private lateinit var epgList: LinearLayout
+    private var epgKey = ""
+    private var epgBar: android.widget.ProgressBar? = null
     private val epgListener: () -> Unit = { updateEpgInfo(); updateSettings(); (channelsView.adapter as? BaseAdapter)?.notifyDataSetChanged() }
 
     private var player: ExoPlayer? = null
@@ -115,11 +114,11 @@ class MainActivity : Activity() {
         pageSettings = findViewById(R.id.page_settings)
         hintBar = findViewById(R.id.hint)
         nowProg = findViewById(R.id.now_prog)
-        nowProgRow = findViewById(R.id.now_prog_row)
-        nowProgStart = findViewById(R.id.now_prog_start)
-        nowProgEnd = findViewById(R.id.now_prog_end)
-        nowProgress = findViewById(R.id.now_progress)
-        nowNext = findViewById(R.id.now_next)
+        epgList = findViewById(R.id.epg_list)
+        // Показываем только строки, которые целиком влезают в окошко.
+        epgList.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) epgList.post { fitEpgRows() }
+        }
 
         setupLists()
         tabTv.setOnClickListener { showPage(settings = false) }
@@ -300,29 +299,92 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Телепрограмма под окном предпросмотра: что идёт, сколько прошло, что дальше. */
+    /** Телепрограмма под окном предпросмотра столбиком: время слева, название справа. */
     private fun updateEpgInfo() {
         val ch = previewChannel
         val now = System.currentTimeMillis()
         val list = ch?.let { Epg.programmes(it) } ?: emptyList()
-        val i = Epg.indexAt(list, now)
-        val cur = list.getOrNull(i)
-        val tf = DateFormat.getTimeFormat(this)
-        if (cur == null) {
-            nowProg.text = if (ch != null && list.isEmpty() && !Epg.loading) getString(R.string.no_epg) else ""
-            nowProgRow.visibility = View.GONE
-            nowNext.text = ""
-        } else {
-            nowProg.text = cur.title
-            nowProgRow.visibility = View.VISIBLE
-            nowProgStart.text = tf.format(Date(cur.start))
-            nowProgEnd.text = tf.format(Date(cur.stop))
-            nowProgress.progress = ((now - cur.start) * 1000 / (cur.stop - cur.start).coerceAtLeast(1)).toInt()
-            val nx = list.getOrNull(i + 1)
-            nowNext.text = nx?.let { getString(R.string.now_next, tf.format(Date(it.start)), it.title) } ?: ""
+        var i = Epg.indexAt(list, now)
+        if (i < 0) i = list.indexOfFirst { it.start > now }   // сейчас пробел — начинаем со следующей
+        if (i < 0) {
+            epgKey = ""
+            epgBar = null
+            epgList.removeAllViews()
+            nowProg.text = if (ch != null && !Epg.loading) getString(R.string.no_epg) else ""
+            nowProg.visibility = if (nowProg.text.isEmpty()) View.GONE else View.VISIBLE
+            return
         }
+        nowProg.visibility = View.GONE
+        val cur = list[i]
+        val live = now >= cur.start && now < cur.stop
+        val key = "${ch?.url}|${cur.start}|${list.size}|$live"
+        if (key != epgKey) {
+            epgKey = key
+            epgList.removeAllViews()
+            epgBar = null
+            val tf = DateFormat.getTimeFormat(this)
+            val d = resources.displayMetrics.density
+            val end = minOf(list.size, i + 40)
+            // Ширина колонки времени — по самому широкому времени (например «22:59» или «10:59 PM»).
+            val probe = android.graphics.Paint().apply { textSize = 15f * resources.displayMetrics.scaledDensity; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+            val cal = java.util.Calendar.getInstance()
+            val timeW = listOf(10, 22).maxOf { hh -> cal.set(java.util.Calendar.HOUR_OF_DAY, hh); cal.set(java.util.Calendar.MINUTE, 59); probe.measureText(tf.format(cal.time)) }.toInt() + (14 * d).toInt()
+            for (k in i until end) {
+                val pr = list[k]
+                val isCur = k == i && live
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, (4 * d).toInt(), 0, (4 * d).toInt())
+                }
+                row.addView(TextView(this).apply {
+                    text = tf.format(Date(pr.start))
+                    textSize = 15f
+                    maxLines = 1
+                    setTextColor(getColor(if (isCur) R.color.accent2 else R.color.muted))
+                    if (isCur) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }, LinearLayout.LayoutParams(timeW, LinearLayout.LayoutParams.WRAP_CONTENT))
+                row.addView(TextView(this).apply {
+                    text = pr.title
+                    textSize = 15f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTextColor(getColor(if (isCur) R.color.text else R.color.muted))
+                    if (isCur) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                epgList.addView(row)
+                if (isCur) {
+                    // Тонкая полоска: сколько уже прошло от текущей передачи.
+                    val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = 1000
+                        progressDrawable = getDrawable(R.drawable.progress_epg)
+                    }
+                    epgList.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (3 * d).toInt()).apply {
+                        marginStart = timeW
+                        bottomMargin = (6 * d).toInt()
+                    })
+                    epgBar = bar
+                }
+            }
+            epgList.post { fitEpgRows() }
+        }
+        if (live) epgBar?.progress = ((now - cur.start) * 1000 / (cur.stop - cur.start).coerceAtLeast(1)).toInt()
     }
 
+    /** Прячем строки, которые не влезают целиком (чтобы не было обрезанной половинки). */
+    private fun fitEpgRows() {
+        val h = epgList.height
+        if (h <= 0) return
+        var used = 0
+        var full = false
+        for (k in 0 until epgList.childCount) {
+            val v = epgList.getChildAt(k)
+            v.visibility = View.VISIBLE
+            v.measure(View.MeasureSpec.makeMeasureSpec(epgList.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            used += v.measuredHeight + lp.topMargin + lp.bottomMargin
+            if (full || used > h) { full = true; v.visibility = View.GONE }
+        }
+    }
     // ---------- категории и каналы ----------
 
     private fun buildGroups() {

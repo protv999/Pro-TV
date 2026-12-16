@@ -40,7 +40,6 @@
     <string name="epg_loading">Загружается…</string>
     <string name="epg_value">Есть у %1$d из %2$d каналов · обновлена %3$s</string>
     <string name="epg_error">Не удалось загрузить: %s</string>
-    <string name="now_next">Далее: %1$s  %2$s</string>
     <string name="no_epg">Нет телепрограммы</string>
 
     <string name="osd_back">⏪ 30 с</string>
