@@ -24,8 +24,28 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      # Постоянный ключ подписи из секретов репозитория (Settings → Secrets → Actions).
+      # Без него коды устройств менялись бы после переустановки, а APK не ставился бы поверх старого.
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.PRO_TV_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Нет секрета PRO_TV_KEYSTORE_B64"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pro-tv.keystore"
+          echo "proTvKeystore=$RUNNER_TEMP/pro-tv.keystore" >> "$GITHUB_ENV"
+
       - name: Build
+        env:
+          proTvKeystorePassword: ${{ secrets.PRO_TV_KEYSTORE_PASSWORD }}
+          proTvKeyAlias: ${{ secrets.PRO_TV_KEY_ALIAS }}
+          proTvKeyPassword: ${{ secrets.PRO_TV_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
+
+      - name: Check signature
+        run: |
+          APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
+          $APKSIGNER verify --print-certs app/build/outputs/apk/release/app-release.apk | tee certs.txt
+          grep -qi "08:4A:4F\|084a4f" certs.txt || { echo "::error::APK подписан не тем ключом"; exit 1; }
 
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk MyTV.apk
