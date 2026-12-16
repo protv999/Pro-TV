@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Pro-TV · Админ-панель</title>
+<style>
+  :root {
+    --bg:#0a0f1c; --side:#0d1426; --panel:#111a2e; --panel2:#16213a; --line:#22304d; --line2:#2c3c5e;
+    --text:#e8edf7; --muted:#8b98b4; --dim:#5f6d8a;
+    --accent:#338ced; --accent2:#5aa3f5;
+    --good:#0aac23; --good-t:#53c556; --warn:#fbb315; --crit:#dc3c3d; --crit-t:#ff7b7b; --nodata:#2a3654;
+    color-scheme: dark;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  a { color:var(--accent2); }
+  .hidden { display:none !important; }
+  .muted { color:var(--muted); }
+  .num { font-variant-numeric:tabular-nums; }
+
+  /* ---------- вход ---------- */
+  #login { max-width:380px; margin:10vh auto; padding:28px; background:var(--panel); border:1px solid var(--line); border-radius:16px; }
+  #login h1 { margin:0 0 4px; font-size:22px; }
+  #login p { margin:0 0 18px; color:var(--muted); }
+
+  /* ---------- каркас ---------- */
+  #app { display:flex; min-height:100vh; }
+  nav { width:236px; flex:none; background:var(--side); border-right:1px solid var(--line); display:flex; flex-direction:column; padding:18px 12px; position:sticky; top:0; height:100vh; }
+  .brand { display:flex; align-items:center; gap:10px; padding:4px 10px 22px; }
+  .brand-logo { width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg,#2b6fd6,#338ced); display:grid; place-items:center; font-weight:800; font-size:13px; }
+  .brand b { display:block; font-size:16px; } .brand span { font-size:12px; color:var(--muted); }
+  .nav-item { display:flex; align-items:center; gap:12px; width:100%; padding:11px 12px; margin:2px 0; border:0; border-radius:10px; background:none; color:var(--muted); cursor:pointer; text-align:left; font-weight:500; }
+  .nav-item svg { width:19px; height:19px; flex:none; }
+  .nav-item:hover { background:var(--panel); color:var(--text); }
+  .nav-item.on { background:var(--panel2); color:var(--text); box-shadow:inset 3px 0 0 var(--accent); }
+  .nav-bottom { margin-top:auto; }
+  main { flex:1; min-width:0; padding:26px 32px 60px; }
+  .page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-bottom:22px; flex-wrap:wrap; }
+  .page-head h1 { margin:0; font-size:24px; }
+  .page-head p { margin:4px 0 0; color:var(--muted); }
+
+  /* ---------- общие элементы ---------- */
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; }
+  .card h2 { margin:0 0 14px; font-size:16px; }
+  .card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
+  .card-head h2 { margin:0; }
+  .grid { display:grid; gap:16px; }
+  .g-kpi { grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); }
+  .g-2 { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); }
+  .g-3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  label { display:block; margin:14px 0 6px; color:var(--muted); font-size:13px; }
+  input[type=text], input[type=url], input[type=password], input[type=search], textarea, select {
+    width:100%; padding:11px 13px; border-radius:10px; border:1px solid var(--line2); background:var(--bg); outline:none; }
+  textarea { resize:vertical; min-height:70px; }
+  input:focus, textarea:focus, select:focus { border-color:var(--accent); }
+  select { width:auto; padding:8px 12px; cursor:pointer; }
+  .btn { display:inline-flex; align-items:center; gap:8px; padding:10px 16px; border-radius:10px; border:1px solid transparent; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .btn:hover { filter:brightness(1.1); }
+  .btn:disabled { opacity:.55; cursor:default; }
+  .btn.ghost { background:transparent; border-color:var(--line2); color:var(--text); font-weight:500; }
+  .btn.ghost:hover { background:var(--panel2); }
+  .btn.danger { background:transparent; border-color:#6b2a2e; color:var(--crit-t); font-weight:500; }
+  .btn.danger:hover { background:#2a1418; }
+  .btn.sm { padding:6px 11px; font-size:13px; border-radius:8px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .tabs { display:inline-flex; gap:4px; padding:4px; background:var(--bg); border:1px solid var(--line); border-radius:11px; margin-top:16px; }
+  .tabs button { padding:8px 14px; border:0; border-radius:8px; background:none; color:var(--muted); cursor:pointer; }
+  .tabs button.on { background:var(--panel2); color:var(--text); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { padding:6px 12px; border-radius:999px; border:1px solid var(--line2); background:none; color:var(--muted); cursor:pointer; font-size:13px; }
+  .chip.on, .chip:hover { color:var(--text); border-color:var(--accent); }
+  .chip .n { color:var(--dim); margin-left:4px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:999px; font-size:12px; white-space:nowrap; background:var(--panel2); color:var(--muted); }
+  .badge::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--dim); }
+  .badge.on { color:var(--good-t); } .badge.on::before { background:var(--good); }
+  .badge.watch { color:var(--accent2); } .badge.watch::before { background:var(--accent); }
+  .badge.wait { color:var(--warn); } .badge.wait::before { background:var(--warn); }
+  .badge.plain::before { display:none; }
+  .msg { min-height:20px; margin-top:10px; color:var(--muted); }
+  .bad { color:var(--crit-t); } .good { color:var(--good-t); }
+
+  /* результат «добавлено / ошибка» */
+  .result { display:inline-flex; align-items:center; gap:10px; padding:9px 14px; border-radius:10px; font-weight:500; }
+  .result svg { width:22px; height:22px; flex:none; }
+  .result.ok { background:rgba(10,172,35,.12); color:var(--good-t); border:1px solid rgba(10,172,35,.35); }
+  .result.err { background:rgba(220,60,61,.12); color:var(--crit-t); border:1px solid rgba(220,60,61,.35); }
+  .result.busy { color:var(--muted); }
+  .spin { width:18px; height:18px; border:2px solid var(--line2); border-top-color:var(--accent); border-radius:50%; animation:sp .8s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+
+  /* таблицы */
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:11px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+  th { color:var(--muted); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; }
+  tbody tr:last-child td { border-bottom:0; }
+  tbody tr.click { cursor:pointer; }
+  tbody tr.click:hover td { background:rgba(51,140,237,.05); }
+  td.code { font-family:ui-monospace,Consolas,monospace; font-size:16px; font-weight:700; letter-spacing:.1em; white-space:nowrap; }
+  td .sub { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+  .note { max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .actions { display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; }
+  .empty { padding:26px 10px; text-align:center; color:var(--muted); }
+
+  /* KPI */
+  .kpi { padding:16px 18px; }
+  .kpi .k-label { color:var(--muted); font-size:13px; display:flex; align-items:center; gap:8px; }
+  .kpi .k-value { font-size:30px; font-weight:700; margin-top:6px; letter-spacing:-.01em; }
+  .kpi .k-sub { color:var(--dim); font-size:12px; margin-top:2px; }
+  .dot { width:8px; height:8px; border-radius:50%; display:inline-block; flex:none; }
+
+  /* графики */
+  .chart { position:relative; }
+  .chart svg { width:100%; height:auto; display:block; overflow:visible; }
+  .tip { position:absolute; pointer-events:none; background:#0b1222; border:1px solid var(--line2); border-radius:8px; padding:7px 10px; font-size:12px; white-space:nowrap; transform:translate(-50%,-100%); margin-top:-8px; z-index:5; }
+  .rank { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; align-items:center; }
+  .rank .r-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rank .r-bar { grid-column:1 / -1; height:6px; border-radius:3px; background:var(--panel2); margin-bottom:8px; }
+  .rank .r-bar i { display:block; height:100%; border-radius:3px; background:var(--accent); }
+
+  /* статус */
+  .status-hero { display:flex; align-items:center; gap:18px; padding:24px 26px; }
+  .status-hero .big-dot { width:30px; height:30px; border-radius:50%; flex:none; }
+  .status-hero h2 { margin:0; font-size:26px; }
+  .uprow { display:grid; grid-template-columns:220px 90px minmax(0,1fr) 110px; align-items:center; gap:14px; padding:14px 0; border-bottom:1px solid var(--line); }
+  .uprow:last-child { border-bottom:0; }
+  .bars { display:flex; gap:2px; height:30px; align-items:stretch; }
+  .bars i { flex:1; border-radius:2px; min-width:2px; cursor:default; }
+  .bars i:hover { filter:brightness(1.35); }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; color:var(--muted); font-size:12px; margin-top:12px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .legend i { width:10px; height:10px; border-radius:2px; display:inline-block; }
+  .stat-big { font-size:26px; font-weight:700; }
+  .split > div { padding:6px 22px; border-left:1px solid var(--line); }
+  .split > div:first-child { border-left:0; padding-left:0; }
+
+  /* боковая карточка клиента */
+  #drawer-bg { position:fixed; inset:0; background:rgba(3,6,14,.6); z-index:20; }
+  #drawer { position:fixed; top:0; right:0; bottom:0; width:min(720px,100%); background:var(--bg); border-left:1px solid var(--line); z-index:21; overflow-y:auto; padding:22px 26px 60px; }
+  .d-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+  .d-head h2 { margin:0; font-size:22px; }
+  .d-head h2 span { font-family:ui-monospace,Consolas,monospace; letter-spacing:.08em; }
+  .x { width:36px; height:36px; border-radius:10px; border:1px solid var(--line2); background:none; cursor:pointer; font-size:20px; color:var(--muted); }
+  .kv { display:grid; grid-template-columns:170px minmax(0,1fr); gap:9px 16px; }
+  .kv dt { color:var(--muted); } .kv dd { margin:0; word-break:break-word; }
+  .section { margin-top:16px; }
+  .glist { max-height:420px; overflow-y:auto; border:1px solid var(--line); border-radius:10px; }
+  .gitem { display:flex; align-items:center; gap:12px; padding:9px 12px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .gitem:last-child { border-bottom:0; }
+  .gitem:hover { background:var(--panel2); }
+  .gitem input { width:18px; height:18px; accent-color:var(--accent); flex:none; }
+  .gitem .g-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gitem.off .g-name { color:var(--dim); text-decoration:line-through; }
+  .chlist { max-height:460px; overflow-y:auto; border:1px solid var(--line); border-radius:10px; }
+  .chitem { display:grid; grid-template-columns:48px minmax(0,1fr) minmax(0,.8fr); gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); font-size:13px; }
+  .chitem:last-child { border-bottom:0; }
+  .chitem.off { opacity:.4; }
+  .chitem .c-g { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  @media (max-width: 980px) {
+    #app { flex-direction:column; }
+    nav { width:auto; height:auto; position:static; flex-direction:row; flex-wrap:wrap; align-items:center; padding:10px; gap:4px; }
+    .brand { padding:4px 10px; } .nav-bottom { margin:0 0 0 auto; }
+    .nav-item { width:auto; }
+    main { padding:18px 14px 50px; }
+    .g-2, .g-3 { grid-template-columns:1fr; }
+    .uprow { grid-template-columns:1fr auto; }
+    .uprow .bars { grid-column:1 / -1; }
+    .kv { grid-template-columns:1fr; gap:2px; } .kv dd { margin-bottom:10px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===================== вход ===================== -->
+<section id="login" class="hidden">
+  <h1>Pro-TV</h1>
+  <p>Вход в админ-панель</p>
+  <label for="login_name">Логин</label>
+  <input id="login_name" type="text" autocomplete="username" autocapitalize="off" spellcheck="false">
+  <label for="pw">Пароль</label>
+  <input id="pw" type="password" autocomplete="current-password">
+  <div class="row" style="margin-top:18px"><button class="btn" id="enter">Войти</button></div>
+  <div id="loginMsg" class="msg bad"></div>
+</section>
+
+<!-- ===================== панель ===================== -->
+<div id="app" class="hidden">
+  <nav>
+    <div class="brand"><div class="brand-logo">TV</div><div><b>Pro-TV</b><span>Админ-панель</span></div></div>
+    <button class="nav-item" data-page="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Главная</button>
+    <button class="nav-item" data-page="connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Подключить клиента</button>
+    <button class="nav-item" data-page="clients"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>Клиенты</button>
+    <button class="nav-item" data-page="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Статус сервиса</button>
+    <div class="nav-bottom"><button class="nav-item" id="logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Выйти</button></div>
+  </nav>
+
+  <main>
+    <!-- ===== Главная ===== -->
+    <section id="page-home" class="hidden">
+      <div class="page-head">
+        <div><h1>Главная</h1><p id="home-date">Сводка по вашему сервису</p></div>
+        <div class="row"><span class="muted" id="home-upd"></span><button class="btn ghost sm" id="home-reload">Обновить</button></div>
+      </div>
+      <div class="grid g-kpi" id="kpis"></div>
+      <div class="grid g-2" style="margin-top:16px">
+        <div class="card"><div class="card-head"><h2>Новые клиенты за 14 дней</h2><span class="muted" id="new14"></span></div><div class="chart" id="chart-new"></div></div>
+        <div class="card"><div class="card-head"><h2>Что смотрят сейчас</h2><span class="muted" id="watch-n"></span></div><div id="top-now"></div></div>
+      </div>
+      <div class="grid g-3" style="margin-top:16px">
+        <div class="card"><h2>Плейлисты клиентов</h2><div id="pl-kinds"></div></div>
+        <div class="card"><h2>Версии приложения</h2><div id="versions"></div></div>
+        <div class="card"><div class="card-head"><h2>Статус сервиса</h2><button class="btn ghost sm" data-go="status">Подробнее</button></div><div id="home-status"></div></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><h2>Последние подключения</h2><button class="btn ghost sm" data-go="clients">Все клиенты</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Код</th><th>Примечание</th><th>Статус</th><th>Каналы</th><th>Добавлен</th></tr></thead><tbody id="home-recent"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ===== Подключить клиента ===== -->
+    <section id="page-connect" class="hidden">
+      <div class="page-head"><div><h1>Подключить клиента</h1><p>Введите код с экрана телевизора и добавьте плейлист M3U / M3U8</p></div></div>
+      <div class="card" style="max-width:860px">
+        <div id="editing" class="hidden" style="margin-bottom:6px"></div>
+        <label for="code">Код с экрана телевизора (6 цифр)</label>
+        <input id="code" type="text" inputmode="numeric" maxlength="7" placeholder="000000" autocomplete="off"
+          style="font:700 26px ui-monospace,Consolas,monospace; letter-spacing:.3em; max-width:260px">
+        <div id="fresh" class="row" style="margin-top:10px"></div>
+        <label for="note">Примечание (необязательно, видно только вам)</label>
+        <textarea id="note" maxlength="500" placeholder="Например: Иван, ТВ на кухне, оплачено до 01.03"></textarea>
+        <div class="tabs"><button id="tUrl" class="on">Ссылка на M3U / M3U8</button><button id="tFile">Файл M3U / M3U8</button></div>
+        <div id="pUrl"><label for="url">Ссылка на плейлист</label><input id="url" type="url" placeholder="https://..."></div>
+        <div id="pFile" class="hidden"><label for="file">Файл плейлиста</label><input id="file" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain"></div>
+        <div class="row" style="margin-top:20px">
+          <button class="btn" id="send">Добавить плейлист</button>
+          <button class="btn ghost" id="resetForm">Очистить</button>
+          <span id="sendResult"></span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <h2>Последние добавленные</h2>
+          <div class="row"><span class="muted">Показывать</span>
+            <select id="journalN"><option value="5">5</option><option value="10">10</option><option value="25">25</option></select></div>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Код</th><th>Примечание</th><th>Статус</th><th>Плейлист</th><th>Добавлен</th><th></th></tr></thead><tbody id="journal"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ===== Клиенты ===== -->
+    <section id="page-clients" class="hidden">
+      <div class="page-head">
+        <div><h1>Клиенты</h1><p id="clients-sub">Все устройства с приложением</p></div>
+        <button class="btn" data-go="connect">+ Подключить клиента</button>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between; margin-bottom:14px">
+          <div class="chips" id="filters"></div>
+          <div class="row">
+            <input id="search" type="search" placeholder="Поиск: код или примечание" style="width:260px">
+            <select id="sort"><option value="created">Новые сначала</option><option value="seen">Недавно в сети</option><option value="code">По коду</option><option value="channels">Больше каналов</option></select>
+          </div>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Код</th><th>Примечание</th><th>Статус</th><th>Плейлист</th><th>Приложение</th><th>Появился</th><th></th></tr></thead><tbody id="clients"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ===== Статус сервиса ===== -->
+    <section id="page-status" class="hidden">
+      <div class="page-head">
+        <div><h1>Статус сервиса</h1><p>Сервер проверяет себя каждые 5 минут</p></div>
+        <div class="muted num" id="st-upd"></div>
+      </div>
+      <div class="card status-hero" id="st-hero"></div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><h2>Аптайм <span class="muted" style="font-weight:400">за 90 дней</span></h2></div>
+        <div id="st-rows"></div>
+        <div class="legend"><span><i style="background:var(--good)"></i>Работает</span><span><i style="background:var(--warn)"></i>Частичный сбой</span><span><i style="background:var(--crit)"></i>Сбой</span><span><i style="background:var(--nodata)"></i>Нет данных</span></div>
+      </div>
+      <div class="card" style="margin-top:16px"><h2>Общий аптайм</h2><div class="row split" id="st-overall"></div></div>
+      <div class="grid g-2" style="margin-top:16px">
+        <div class="card"><h2>Скорость ответа</h2><div class="row split" id="st-speed"></div></div>
+        <div class="card"><h2>Сведения</h2><dl class="kv" id="st-info"></dl></div>
+      </div>
+      <div class="card" style="margin-top:16px"><h2>Сбои <span class="muted" style="font-weight:400">за 30 дней</span></h2><div id="st-inc"></div></div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== карточка клиента ===================== -->
+<div id="drawer-bg" class="hidden"></div>
+<aside id="drawer" class="hidden"></aside>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const PAGES = ["home", "connect", "clients", "status"];
+let user = sessionStorage.getItem("ptv_user") || "";
+let pw = sessionStorage.getItem("ptv_pw") || "";
+let skew = 0;           // разница часов сервера и компьютера
+let ONLINE = 7 * 60000; // «в сети», если отмечался меньше 7 минут назад
+let page = "home";
+let clients = [];
+let timers = [];
+
+// ---------- связь с сервером ----------
+async function api(path, opt = {}) {
+  const headers = { "authorization": "Bearer " + encodeURIComponent(pw), "x-admin-login": encodeURIComponent(user) };
+  let body = opt.body;
+  if (body && !(body instanceof Blob)) { headers["content-type"] = "application/json"; body = JSON.stringify(body); }
+  const r = await fetch(path, { method: opt.method || (body ? "POST" : "GET"), headers, body });
+  if (r.status === 401) { const d = await r.json().catch(() => ({})); logout(); throw new Error(d.error || "Неверный логин или пароль"); }
+  if (opt.text) {
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || "Ошибка " + r.status); }
+    return r.text();
+  }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Ошибка " + r.status);
+  if (d.now) skew = d.now - Date.now();
+  if (d.online) ONLINE = d.online;
+  return d;
+}
+
+// ---------- помощники ----------
+const now = () => Date.now() + skew;
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function plural(n, f) { n = Math.abs(n) % 100; const n1 = n % 10; return n > 10 && n < 20 ? f[2] : n1 > 1 && n1 < 5 ? f[1] : n1 === 1 ? f[0] : f[2]; }
+const fmtN = (n) => Number(n || 0).toLocaleString("ru-RU");
+const CH = ["канал", "канала", "каналов"], GR = ["группа", "группы", "групп"], CL = ["клиент", "клиента", "клиентов"];
+const chs = (n) => fmtN(n) + " " + plural(n, CH);
+const grs = (n) => fmtN(n) + " " + plural(n, GR);
+function ago(t) {
+  if (!t) return "—";
+  const s = Math.max(0, (now() - t) / 1000);
+  if (s < 60) return "только что";
+  if (s < 3600) return Math.floor(s / 60) + " мин назад";
+  if (s < 86400) return Math.floor(s / 3600) + " ч назад";
+  if (s < 86400 * 7) return Math.floor(s / 86400) + " дн назад";
+  return new Date(t).toLocaleDateString("ru-RU");
+}
+const dt = (t) => t ? new Date(t).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+const time = (t) => new Date(t).toLocaleTimeString("ru-RU");
+const isOnline = (c) => c.seen && now() - c.seen < ONLINE;
+const isWatching = (c) => isOnline(c) && c.watching && c.channel;
+function statusBadge(c) {
+  if (isWatching(c)) return '<span class="badge watch" title="' + esc(c.channel) + '">Смотрит: ' + esc(c.channel.length > 26 ? c.channel.slice(0, 25) + "…" : c.channel) + "</span>";
+  if (isOnline(c)) return '<span class="badge on">В сети</span>';
+  return '<span class="badge">Не в сети</span><span class="sub">' + (c.seen ? "был " + ago(c.seen) : "") + "</span>";
+}
+function playlistCell(c) {
+  if (!c.kind) return '<span class="badge wait">Ждёт плейлист</span>';
+  const type = c.kind === "file" ? "Файл" : "Ссылка";
+  const hid = c.hiddenGroups ? " · скрыто " + c.hiddenGroups : "";
+  return type + '<span class="sub">' + (c.channels ? chs(c.channels) + " · " + grs(c.groups) : "каналы не посчитаны") + hid + "</span>";
+}
+const OK_ICON = '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" fill="#0aac23"/><path d="m7 12.5 3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ERR_ICON = '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" fill="#dc3c3d"/><path d="m8 8 8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+function result(el, kind, text) {
+  if (kind === "busy") el.innerHTML = '<span class="result busy"><span class="spin"></span>' + esc(text) + "</span>";
+  else el.innerHTML = '<span class="result ' + kind + '">' + (kind === "ok" ? OK_ICON : ERR_ICON) + esc(text) + "</span>";
+}
+
+// разбор M3U в браузере (так же, как в приложении)
+function parseM3U(text) {
+  const out = []; const groups = new Map();
+  let name = "", group = "", extgrp = "", pending = false;
+  for (let line of text.split(/\r?\n/)) {
+    line = line.trim().replace(/^﻿/, "");
+    if (!line) continue;
+    if (/^#EXTINF/i.test(line)) {
+      let q = false, comma = -1;
+      for (let i = 0; i < line.length; i++) { const ch = line[i]; if (ch === '"') q = !q; else if (ch === "," && !q) { comma = i; break; } }
+      const head = comma >= 0 ? line.slice(0, comma) : line;
+      name = comma >= 0 ? line.slice(comma + 1).trim() : "";
+      const m = /group-title="([^"]*)"/i.exec(head); group = m ? m[1] : "";
+      if (!name) { const t = /tvg-name="([^"]*)"/i.exec(head); name = t ? t[1] : ""; }
+      extgrp = ""; pending = true;
+    } else if (/^#EXTGRP:/i.test(line)) extgrp = line.slice(line.indexOf(":") + 1).trim();
+    else if (line.startsWith("#")) continue;
+    else {
+      if (!pending) name = line.split("/").pop() || line;
+      const g = group || extgrp || "Без категории";
+      out.push({ n: out.length + 1, name: name || "Канал " + (out.length + 1), group: g, url: line });
+      groups.set(g, (groups.get(g) || 0) + 1);
+      name = ""; group = ""; extgrp = ""; pending = false;
+    }
+  }
+  return { channels: out, groups: [...groups.entries()] };
+}
+async function loadPlaylist(c) {
+  const text = c.kind === "file" ? await api("/api/admin/m3u?code=" + c.code, { text: true })
+                                 : await api("/api/admin/fetch?url=" + encodeURIComponent(c.url), { text: true });
+  return parseM3U(text);
+}
+
+// ---------- вход / выход / страницы ----------
+function showLogin() { $("app").classList.add("hidden"); $("login").classList.remove("hidden"); $(user ? "pw" : "login_name").focus(); }
+function logout() { user = ""; pw = ""; sessionStorage.removeItem("ptv_user"); sessionStorage.removeItem("ptv_pw"); closeDrawer(); stopTimers(); showLogin(); }
+$("enter").onclick = async () => {
+  user = $("login_name").value.trim(); pw = $("pw").value;
+  $("loginMsg").textContent = "";
+  try { await api("/api/admin/clients"); sessionStorage.setItem("ptv_user", user); sessionStorage.setItem("ptv_pw", pw); $("pw").value = ""; start(); }
+  catch (e) { $("loginMsg").textContent = e.message; }
+};
+$("login_name").onkeydown = (e) => { if (e.key === "Enter") $("pw").focus(); };
+$("pw").onkeydown = (e) => { if (e.key === "Enter") $("enter").click(); };
+$("logout").onclick = logout;
+
+function start() { $("login").classList.add("hidden"); $("app").classList.remove("hidden"); route(); }
+function stopTimers() { timers.forEach(clearInterval); timers = []; }
+function go(p) { if (location.hash !== "#" + p) location.hash = p; else route(); }
+function route() {
+  if (!pw) return showLogin();
+  page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+  stopTimers();
+  for (const p of PAGES) $("page-" + p).classList.toggle("hidden", p !== page);
+  document.querySelectorAll(".nav-item[data-page]").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
+  ({ home: loadHome, connect: loadConnect, clients: loadClients, status: loadStatus })[page]();
+}
+window.addEventListener("hashchange", route);
+document.addEventListener("click", (e) => {
+  const n = e.target.closest("[data-page],[data-go]");
+  if (n) go(n.dataset.page || n.dataset.go);
+});
+
+// ====================== ГЛАВНАЯ ======================
+async function loadHome() {
+  $("home-date").textContent = new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  try {
+    const [o, c] = await Promise.all([api("/api/admin/overview"), api("/api/admin/clients")]);
+    clients = c.clients;
+    renderHome(o);
+    $("home-upd").textContent = "Обновлено в " + time(Date.now());
+  } catch (e) { $("kpis").innerHTML = '<div class="card bad">' + esc(e.message) + "</div>"; }
+  timers.push(setInterval(() => { if (page === "home" && !document.hidden) loadHome(); }, 60000));
+}
+$("home-reload").onclick = loadHome;
+
+function kpi(label, value, sub, color) {
+  return '<div class="card kpi"><div class="k-label">' + (color ? '<span class="dot" style="background:' + color + '"></span>' : "") + esc(label) +
+    '</div><div class="k-value num">' + value + '</div><div class="k-sub">' + (sub || "&nbsp;") + "</div></div>";
+}
+function renderHome(o) {
+  const t = o.totals;
+  const up = o.uptime24 == null ? "—" : (o.uptime24 * 100).toFixed(o.uptime24 === 1 ? 0 : 2) + "%";
+  $("kpis").innerHTML = [
+    kpi("Всего клиентов", fmtN(t.total), fmtN(t.withPlaylist) + " с плейлистом"),
+    kpi("В сети сейчас", fmtN(t.online), "приложение открыто", "var(--good)"),
+    kpi("Смотрят сейчас", fmtN(t.watching), "включён канал", "var(--accent)"),
+    kpi("Были в сети за сутки", fmtN(t.today), t.total ? Math.round(t.today / t.total * 100) + "% всех клиентов" : ""),
+    kpi("Ждут плейлист", fmtN(t.waiting), t.waiting ? "код есть, плейлиста нет" : "все подключены", t.waiting ? "var(--warn)" : ""),
+    kpi("Новых за 7 дней", fmtN(t.new7), "за сутки: " + fmtN(t.new1)),
+    kpi("Каналов у клиентов", fmtN(t.channels), "в сумме по всем плейлистам"),
+    kpi("Аптайм за 24 часа", up, "проверка каждые 5 минут", o.uptime24 == null ? "" : o.uptime24 >= 0.99 ? "var(--good)" : "var(--crit)"),
+  ].join("");
+
+  // новые клиенты по дням
+  const days = [];
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  for (let i = 13; i >= 0; i--) { const d = new Date(d0); d.setDate(d.getDate() - i); days.push({ d, n: 0 }); }
+  for (const t0 of o.created) {
+    const d = new Date(t0); d.setHours(0, 0, 0, 0);
+    const it = days.find((x) => x.d.getTime() === d.getTime()); if (it) it.n++;
+  }
+  $("new14").textContent = "всего " + fmtN(days.reduce((s, x) => s + x.n, 0));
+  barChart($("chart-new"), days.map((x) => ({ label: x.d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }), short: String(x.d.getDate()), v: x.n })), CL);
+
+  // что смотрят
+  const max = Math.max(1, ...o.top.map((x) => x.n));
+  $("watch-n").textContent = t.watching ? fmtN(t.watching) + " " + plural(t.watching, ["зритель", "зрителя", "зрителей"]) : "";
+  $("top-now").innerHTML = o.top.length ? '<div class="rank">' + o.top.map((x) =>
+    '<span class="r-name">' + esc(x.channel) + '</span><span class="num muted">' + x.n + '</span><div class="r-bar"><i style="width:' + (x.n / max * 100) + '%"></i></div>').join("") + "</div>"
+    : '<div class="empty">Сейчас никто не смотрит</div>';
+
+  // плейлисты
+  const kinds = [["Ссылкой", t.urls], ["Файлом", t.files], ["Без плейлиста", t.waiting]];
+  const kmax = Math.max(1, ...kinds.map((k) => k[1]));
+  $("pl-kinds").innerHTML = '<div class="rank">' + kinds.map((k) =>
+    '<span class="r-name">' + k[0] + '</span><span class="num muted">' + fmtN(k[1]) + '</span><div class="r-bar"><i style="width:' + (k[1] / kmax * 100) + '%"></i></div>').join("") + "</div>";
+
+  // версии
+  const vmax = Math.max(1, ...o.versions.map((v) => v.n));
+  $("versions").innerHTML = o.versions.length ? '<div class="rank">' + o.versions.map((v) =>
+    '<span class="r-name">Версия ' + esc(v.app) + '</span><span class="num muted">' + fmtN(v.n) + '</span><div class="r-bar"><i style="width:' + (v.n / vmax * 100) + '%"></i></div>').join("") + "</div>"
+    : '<div class="empty">Появится, когда клиенты обновят приложение</div>';
+
+  // статус
+  const ok = o.uptime24 == null ? null : o.uptime24 >= 0.999;
+  $("home-status").innerHTML = '<div class="row" style="gap:14px"><span class="dot" style="width:16px;height:16px;background:' +
+    (ok == null ? "var(--nodata)" : ok ? "var(--good)" : "var(--warn)") + '"></span><div><div style="font-size:17px;font-weight:600">' +
+    (ok == null ? "Первая проверка скоро" : ok ? "Все системы работают" : "Были сбои за сутки") + '</div><div class="muted">Аптайм за 24 часа: ' + up + "</div></div></div>";
+
+  // последние подключения
+  const recent = clients.filter((c) => c.kind).sort((a, b) => b.assigned - a.assigned).slice(0, 5);
+  $("home-recent").innerHTML = recent.length ? recent.map((c) =>
+    '<tr class="click" data-open="' + c.code + '"><td class="code">' + c.code + '</td><td class="note">' + esc(c.note || "—") + "</td><td>" + statusBadge(c) +
+    "</td><td>" + (c.channels ? chs(c.channels) : "—") + "</td><td>" + ago(c.assigned) + "</td></tr>").join("")
+    : '<tr><td colspan="5" class="empty">Пока никого не подключили</td></tr>';
+}
+
+// столбчатый график: один ряд, подсказка при наведении
+function barChart(el, data, unit) {
+  const W = 640, H = 210, L = 30, B = 26, T = 12, R = 6;
+  const max = Math.max(1, ...data.map((d) => d.v));
+  const step = Math.max(1, Math.ceil(max / 4));
+  const top = step * Math.ceil(max / step);
+  const bw = (W - L - R) / data.length;
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Новые клиенты по дням">';
+  for (let v = 0; v <= top; v += step) {
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#22304d" stroke-width="1"' + (v ? ' stroke-dasharray="2 4"' : "") + "/>";
+    s += '<text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" fill="#8b98b4" font-size="11" text-anchor="end">' + v + "</text>";
+  }
+  data.forEach((d, i) => {
+    const x = L + i * bw + 3, w = bw - 6, h = Math.max(0, y(0) - y(d.v)), r = Math.min(4, w / 2, h);
+    if (d.v) s += '<path d="M' + x + "," + y(0) + "V" + (y(d.v) + r) + "Q" + x + "," + y(d.v) + " " + (x + r) + "," + y(d.v) + "H" + (x + w - r) + "Q" + (x + w) + "," + y(d.v) + " " + (x + w) + "," + (y(d.v) + r) + "V" + y(0) + 'Z" fill="#338ced"/>';
+    if (i % 2 === (data.length - 1) % 2) s += '<text x="' + (x + w / 2) + '" y="' + (H - 8) + '" fill="#8b98b4" font-size="11" text-anchor="middle">' + d.short + "</text>";
+    s += '<rect x="' + (L + i * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - T - B) + '" fill="transparent" data-i="' + i + '"/>';
+  });
+  s += "</svg>";
+  el.innerHTML = s + '<div class="tip hidden"></div>';
+  const tip = el.querySelector(".tip");
+  el.querySelectorAll("rect[data-i]").forEach((r) => {
+    r.onmouseenter = () => {
+      const d = data[+r.dataset.i];
+      const box = el.getBoundingClientRect(), rb = r.getBoundingClientRect();
+      tip.innerHTML = "<b>" + esc(d.label) + "</b><br>" + d.v + " " + plural(d.v, unit);
+      tip.style.left = (rb.left - box.left + rb.width / 2) + "px";
+      tip.style.top = (Math.max(T, y(d.v)) * box.width / W) + "px";
+      tip.classList.remove("hidden");
+    };
+    r.onmouseleave = () => tip.classList.add("hidden");
+  });
+}
+
+// ====================== ПОДКЛЮЧИТЬ КЛИЕНТА ======================
+let mode = "url";
+$("tUrl").onclick = () => setMode("url");
+$("tFile").onclick = () => setMode("file");
+function setMode(m) {
+  mode = m;
+  $("tUrl").classList.toggle("on", m === "url"); $("tFile").classList.toggle("on", m === "file");
+  $("pUrl").classList.toggle("hidden", m !== "url"); $("pFile").classList.toggle("hidden", m !== "file");
+}
+$("code").oninput = () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); showEditing(); };
+$("journalN").value = localStorage.getItem("ptv_journal") || "5";
+$("journalN").onchange = () => { localStorage.setItem("ptv_journal", $("journalN").value); renderJournal(); };
+$("resetForm").onclick = () => { $("code").value = ""; $("note").value = ""; $("url").value = ""; $("file").value = ""; $("sendResult").innerHTML = ""; showEditing(); };
+
+async function loadConnect() {
+  try { clients = (await api("/api/admin/clients")).clients; } catch (e) { $("journal").innerHTML = '<tr><td colspan="6" class="empty bad">' + esc(e.message) + "</td></tr>"; return; }
+  renderJournal(); renderFresh(); showEditing();
+  timers.push(setInterval(async () => {
+    if (page !== "connect" || document.hidden) return;
+    try { clients = (await api("/api/admin/clients")).clients; renderJournal(); renderFresh(); } catch {}
+  }, 15000));
+}
+function renderFresh() {
+  // устройства, которые недавно открыли приложение и ждут плейлист — нажмите, чтобы подставить код
+  const fresh = clients.filter((c) => !c.kind).sort((a, b) => b.created - a.created).slice(0, 6);
+  $("fresh").innerHTML = fresh.length ? '<span class="muted" style="font-size:13px">Ждут плейлист:</span>' + fresh.map((c) =>
+    '<button class="chip" data-fill="' + c.code + '" title="Появился ' + esc(ago(c.created)) + '"><b class="num">' + c.code + '</b><span class="n">' + esc(ago(c.created)) + "</span></button>").join("") : "";
+}
+function showEditing() {
+  const c = clients.find((x) => x.code === $("code").value);
+  const el = $("editing");
+  if (c && c.kind) {
+    el.innerHTML = '<span class="badge watch plain">Редактирование</span> <span class="muted">У клиента ' + c.code + " сейчас " + (c.kind === "file" ? "файл" : "ссылка") +
+      (c.channels ? ", " + chs(c.channels) : "") + ". Новый плейлист заменит старый.</span>";
+    el.classList.remove("hidden");
+  } else el.classList.add("hidden");
+}
+function pick(code) {
+  const c = clients.find((x) => x.code === code);
+  go("connect");
+  setTimeout(() => {
+    $("code").value = code; $("note").value = c ? c.note : ""; $("sendResult").innerHTML = "";
+    if (c && c.kind === "url") { setMode("url"); $("url").value = c.url; }
+    if (c && c.kind === "file") setMode("file");
+    showEditing(); window.scrollTo({ top: 0, behavior: "smooth" }); $("code").focus();
+  }, 50);
+}
+
+$("send").onclick = async () => {
+  const out = $("sendResult"), btn = $("send");
+  const code = $("code").value;
+  if (!/^\d{6}$/.test(code)) return result(out, "err", "Ошибка добавления: введите 6 цифр кода");
+  btn.disabled = true;
+  try {
+    let text, fileName = "";
+    if (mode === "url") {
+      const link = $("url").value.trim();
+      if (!/^https?:\/\//i.test(link)) throw new Error("ссылка должна начинаться с http:// или https://");
+      result(out, "busy", "Загружаю плейлист по ссылке…");
+      text = await api("/api/admin/fetch?url=" + encodeURIComponent(link), { text: true });
+    } else {
+      const f = $("file").files[0];
+      if (!f) throw new Error("выберите файл плейлиста");
+      if (f.size > 20 * 1024 * 1024) throw new Error("файл больше 20 МБ");
+      result(out, "busy", "Проверяю файл…");
+      text = await f.text(); fileName = f.name;
+    }
+    const pl = parseM3U(text);
+    if (!pl.channels.length) throw new Error("в плейлисте не найдено ни одного канала");
+    if (mode === "file") { result(out, "busy", "Загружаю файл…"); await api("/api/admin/upload?code=" + code, { body: $("file").files[0] }); }
+    await api("/api/admin/assign", { body: { code, note: $("note").value.trim(), kind: mode, url: $("url").value.trim(), fileName,
+      channels: pl.channels.length, groups: pl.groups } });
+    result(out, "ok", "Успешно добавлено: " + chs(pl.channels.length) + ", " + grs(pl.groups.length));
+    clients = (await api("/api/admin/clients")).clients;
+    renderJournal(); renderFresh(); showEditing();
+  } catch (e) {
+    result(out, "err", "Ошибка добавления: " + e.message);
+  } finally { btn.disabled = false; }
+};
+
+function renderJournal() {
+  const n = +$("journalN").value;
+  const list = clients.filter((c) => c.kind).sort((a, b) => b.assigned - a.assigned).slice(0, n);
+  $("journal").innerHTML = list.length ? list.map((c) =>
+    '<tr><td class="code">' + c.code + '</td><td class="note" title="' + esc(c.note) + '">' + esc(c.note || "—") + "</td><td>" + statusBadge(c) +
+    "</td><td>" + playlistCell(c) + "</td><td>" + ago(c.assigned) + '</td><td><div class="actions">' +
+    '<button class="btn ghost sm" data-pick="' + c.code + '">Выбрать</button>' +
+    '<button class="btn ghost sm" data-clear="' + c.code + '">Отключить</button>' +
+    '<button class="btn ghost sm" data-open="' + c.code + '">Подробнее</button>' +
+    '<button class="btn danger sm" data-del="' + c.code + '">Удалить</button></div></td></tr>').join("")
+    : '<tr><td colspan="6" class="empty">Пока никого не подключили</td></tr>';
+}
+
+// общие кнопки в таблицах
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-pick],[data-clear],[data-del],[data-open],[data-fill]");
+  if (!b) return;
+  e.stopPropagation();
+  if (b.dataset.fill) { $("code").value = b.dataset.fill; showEditing(); $("note").focus(); return; }
+  if (b.dataset.pick) { closeDrawer(); return pick(b.dataset.pick); }
+  if (b.dataset.open) return openClient(b.dataset.open);
+  if (b.dataset.clear) return clearClient(b.dataset.clear);
+  if (b.dataset.del) return deleteClient(b.dataset.del);
+});
+async function refreshAfterChange() {
+  if (page === "connect") await loadConnect(); else if (page === "clients") await loadClients(); else if (page === "home") await loadHome();
+}
+async function clearClient(code) {
+  if (!confirm("Отключить плейлист у клиента " + code + "?\nТелевизор снова покажет код (в течение 5 минут).")) return;
+  try { await api("/api/admin/clear", { body: { code } }); await refreshAfterChange(); if (drawerCode === code) openClient(code); } catch (e) { alert(e.message); }
+}
+async function deleteClient(code) {
+  if (!confirm("Удалить клиента " + code + " полностью?\nПлейлист и примечание удалятся. Если приложение у него ещё установлено, оно появится снова как новое устройство без плейлиста.")) return;
+  try { await api("/api/admin/delete", { body: { code } }); closeDrawer(); await refreshAfterChange(); } catch (e) { alert(e.message); }
+}
+
+// ====================== КЛИЕНТЫ ======================
+let filter = "all";
+const FILTERS = [["all", "Все", () => true], ["online", "В сети", isOnline], ["watching", "Смотрят", isWatching],
+  ["playlist", "С плейлистом", (c) => !!c.kind], ["waiting", "Ждут плейлист", (c) => !c.kind]];
+$("search").oninput = renderClients;
+$("sort").onchange = renderClients;
+$("filters").onclick = (e) => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; renderClients(); } };
+
+async function loadClients() {
+  try { clients = (await api("/api/admin/clients")).clients; } catch (e) { $("clients").innerHTML = '<tr><td colspan="7" class="empty bad">' + esc(e.message) + "</td></tr>"; return; }
+  renderClients();
+  timers.push(setInterval(async () => {
+    if (page !== "clients" || document.hidden) return;
+    try { clients = (await api("/api/admin/clients")).clients; renderClients(); } catch {}
+  }, 30000));
+}
+function renderClients() {
+  $("clients-sub").textContent = fmtN(clients.length) + " " + plural(clients.length, CL) + " · в сети " + fmtN(clients.filter(isOnline).length);
+  $("filters").innerHTML = FILTERS.map(([k, name, fn]) =>
+    '<button class="chip' + (filter === k ? " on" : "") + '" data-f="' + k + '">' + name + '<span class="n">' + clients.filter(fn).length + "</span></button>").join("");
+  const q = $("search").value.trim().toLowerCase();
+  const fn = FILTERS.find((f) => f[0] === filter)[2];
+  const sort = $("sort").value;
+  const list = clients.filter((c) => fn(c) && (!q || c.code.includes(q) || (c.note || "").toLowerCase().includes(q)))
+    .sort((a, b) => sort === "code" ? a.code.localeCompare(b.code) : (b[sort] || 0) - (a[sort] || 0));
+  $("clients").innerHTML = list.length ? list.map((c) =>
+    '<tr class="click" data-open="' + c.code + '"><td class="code">' + c.code + '</td><td class="note" title="' + esc(c.note) + '">' + esc(c.note || "—") +
+    "</td><td>" + statusBadge(c) + "</td><td>" + playlistCell(c) + "</td><td>" + (c.app ? "v" + esc(c.app) : "—") + '<span class="sub">' + esc(c.model || "") +
+    "</span></td><td>" + ago(c.created) + '</td><td><div class="actions"><button class="btn ghost sm" data-open="' + c.code + '">Подробнее</button>' +
+    '<button class="btn danger sm" data-del="' + c.code + '">Удалить</button></div></td></tr>').join("")
+    : '<tr><td colspan="7" class="empty">' + (clients.length ? "Ничего не найдено" : "Пока нет клиентов. Установите приложение на телевизор — появится код.") + "</td></tr>";
+}
+
+// ====================== КАРТОЧКА КЛИЕНТА ======================
+let drawerCode = null, drawerPl = null, drawerC = null, chShown = 200;
+$("drawer-bg").onclick = closeDrawer;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+function closeDrawer() { drawerCode = null; $("drawer").classList.add("hidden"); $("drawer-bg").classList.add("hidden"); }
+
+async function openClient(code) {
+  drawerCode = code; drawerPl = null; chShown = 200;
+  const d = $("drawer");
+  d.innerHTML = '<div class="d-head"><h2>Клиент <span>' + esc(code) + '</span></h2><button class="x" onclick="closeDrawer()">×</button></div><div class="row muted"><span class="spin"></span>Загрузка…</div>';
+  d.classList.remove("hidden"); $("drawer-bg").classList.remove("hidden");
+  let c;
+  try { c = (await api("/api/admin/client?code=" + code)).client; } catch (e) { d.innerHTML += '<div class="msg bad">' + esc(e.message) + "</div>"; return; }
+  if (drawerCode !== code) return;
+  drawerC = c;
+  const plInfo = !c.kind ? '<div class="empty" style="padding:12px 0">Плейлист не подключён — клиент видит код на экране.</div>' :
+    '<dl class="kv"><dt>Тип</dt><dd>' + (c.kind === "file" ? "Файл" : "Ссылка") + "</dd>" +
+    (c.kind === "url" ? '<dt>Ссылка</dt><dd><a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.url) + '</a> <button class="btn ghost sm" id="d-copy">Копировать</button></dd>'
+                      : '<dt>Файл</dt><dd>' + esc(c.fileName || "playlist.m3u") + ' <button class="btn ghost sm" id="d-dl">Скачать</button></dd>') +
+    "<dt>Каналов</dt><dd>" + (c.channels ? fmtN(c.channels) : "—") + "</dd><dt>Групп</dt><dd>" + (c.groups || "—") + (c.hiddenGroups ? " (скрыто " + c.hiddenGroups + ")" : "") +
+    "</dd><dt>Добавлен</dt><dd>" + dt(c.assigned) + "</dd><dt>Последнее изменение</dt><dd>" + dt(c.updated) + "</dd></dl>";
+  d.innerHTML =
+    '<div class="d-head"><h2>Клиент <span>' + c.code + '</span></h2><button class="x" onclick="closeDrawer()" aria-label="Закрыть">×</button></div>' +
+    '<div class="card"><h2>Сведения</h2><dl class="kv">' +
+      "<dt>Статус</dt><dd>" + statusBadge(c) + "</dd>" +
+      "<dt>Последний раз в сети</dt><dd>" + (c.seen ? dt(c.seen) + ' <span class="muted">(' + ago(c.seen) + ")</span>" : "—") + "</dd>" +
+      "<dt>Устройство появилось</dt><dd>" + dt(c.created) + "</dd>" +
+      "<dt>Приложение</dt><dd>" + (c.app ? "версия " + esc(c.app) : '<span class="muted">старая версия (до 0.3)</span>') + "</dd>" +
+      "<dt>Модель</dt><dd>" + esc(c.model || "—") + "</dd></dl>" +
+      '<label for="d-note">Примечание</label><textarea id="d-note" maxlength="500" placeholder="Видно только вам">' + esc(c.note) + "</textarea>" +
+      '<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="d-save-note">Сохранить примечание</button><span id="d-note-res"></span></div></div>' +
+    '<div class="card section"><div class="card-head"><h2>Плейлист</h2><div class="row"><button class="btn sm" data-pick="' + c.code + '">' + (c.kind ? "Изменить плейлист" : "Добавить плейлист") + "</button></div></div>" + plInfo +
+      '<div class="row" style="margin-top:16px">' + (c.kind ? '<button class="btn ghost sm" data-clear="' + c.code + '">Отключить плейлист</button><button class="btn ghost sm" id="d-move">Перенести на новый код</button>' : "") +
+      '<button class="btn danger sm" data-del="' + c.code + '">Удалить клиента</button></div></div>' +
+    (c.kind ? '<div class="card section"><div class="card-head"><h2>Конструктор групп</h2><div class="row"><button class="btn ghost sm" id="g-all">Показать все</button><button class="btn ghost sm" id="g-none">Скрыть все</button></div></div>' +
+      '<p class="muted" style="margin:-6px 0 12px">Снимите галочку — у клиента пропадёт вся группа. Приложение подхватит изменения в течение 5 минут.</p>' +
+      '<div id="g-box"><div class="row muted"><span class="spin"></span>Загружаю плейлист…</div></div>' +
+      '<div class="row" style="margin-top:14px; justify-content:space-between"><span class="muted" id="g-sum"></span><div class="row"><span id="g-res"></span><button class="btn" id="g-save">Сохранить изменения</button></div></div></div>' +
+      '<div class="card section"><div class="card-head"><h2>Каналы</h2><input id="ch-q" type="search" placeholder="Поиск канала" style="width:240px"></div><div id="ch-box"></div></div>' : "");
+
+  $("d-save-note").onclick = async () => {
+    try { await api("/api/admin/note", { body: { code: c.code, note: $("d-note").value.trim() } }); result($("d-note-res"), "ok", "Сохранено"); refreshListsQuietly(); }
+    catch (e) { result($("d-note-res"), "err", e.message); }
+  };
+  if ($("d-copy")) $("d-copy").onclick = () => navigator.clipboard.writeText(c.url).then(() => { $("d-copy").textContent = "Скопировано"; });
+  if ($("d-dl")) $("d-dl").onclick = downloadFile;
+  if ($("d-move")) $("d-move").onclick = moveClient;
+  if (c.kind) loadDrawerPlaylist(c);
+}
+
+async function refreshListsQuietly() {
+  try { clients = (await api("/api/admin/clients")).clients; if (page === "clients") renderClients(); if (page === "connect") renderJournal(); } catch {}
+}
+async function downloadFile() {
+  try {
+    const text = await api("/api/admin/m3u?code=" + drawerC.code, { text: true });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "audio/x-mpegurl" }));
+    a.download = drawerC.fileName || "playlist-" + drawerC.code + ".m3u";
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { alert(e.message); }
+}
+async function moveClient() {
+  const to = (prompt("Перенос клиента " + drawerC.code + " на новый код.\n\nНужно, если клиент сбросил телевизор или поставил приложение на другое устройство. " +
+    "Плейлист, примечание и скрытые группы перейдут на новый код, а старая запись удалится.\n\nВведите новый 6-значный код с экрана телевизора:") || "").replace(/\D/g, "");
+  if (!to) return;
+  try { await api("/api/admin/move", { body: { code: drawerC.code, to } }); alert("Готово: клиент перенесён на код " + to); await refreshListsQuietly(); openClient(to); }
+  catch (e) { alert("Не удалось перенести: " + e.message); }
+}
+
+async function loadDrawerPlaylist(c) {
+  try { drawerPl = await loadPlaylist(c); }
+  catch (e) { $("g-box").innerHTML = '<div class="bad">Не удалось загрузить плейлист: ' + esc(e.message) + "</div>"; $("ch-box").innerHTML = ""; return; }
+  if (drawerCode !== c.code) return;
+  // старые записи: каналы ещё не посчитаны — сохраняем
+  if (!c.channels || c.channels !== drawerPl.channels.length) {
+    api("/api/admin/summary", { body: { code: c.code, channels: drawerPl.channels.length, groups: drawerPl.groups } }).then(refreshListsQuietly).catch(() => {});
+  }
+  const hidden = new Set(c.hidden);
+  $("g-box").innerHTML = '<div class="glist">' + drawerPl.groups.map(([g, n], i) =>
+    '<label class="gitem' + (hidden.has(g) ? " off" : "") + '"><input type="checkbox" data-g="' + i + '"' + (hidden.has(g) ? "" : " checked") +
+    '><span class="g-name">' + esc(g) + '</span><span class="muted num">' + n + "</span></label>").join("") + "</div>";
+  const boxes = () => [...$("g-box").querySelectorAll("input[data-g]")];
+  const sync = () => {
+    let shown = 0, sg = 0;
+    boxes().forEach((b) => { b.parentElement.classList.toggle("off", !b.checked); if (b.checked) { sg++; shown += drawerPl.groups[+b.dataset.g][1]; } });
+    $("g-sum").textContent = "Клиент увидит " + chs(shown) + " из " + fmtN(drawerPl.channels.length) + " в " + fmtN(sg) + " " + plural(sg, ["группе", "группах", "группах"]);
+    renderChannels();
+  };
+  $("g-box").onchange = sync;
+  $("g-all").onclick = () => { boxes().forEach((b) => (b.checked = true)); sync(); };
+  $("g-none").onclick = () => { boxes().forEach((b) => (b.checked = false)); sync(); };
+  $("g-save").onclick = async () => {
+    const hid = boxes().filter((b) => !b.checked).map((b) => drawerPl.groups[+b.dataset.g][0]);
+    if (hid.length === drawerPl.groups.length && !confirm("Скрыть все группы? У клиента не останется ни одного канала.")) return;
+    try { await api("/api/admin/hidden", { body: { code: c.code, hidden: hid } }); result($("g-res"), "ok", "Сохранено"); c.hidden = hid; refreshListsQuietly(); }
+    catch (e) { result($("g-res"), "err", "Ошибка: " + e.message); }
+  };
+  $("ch-q").oninput = () => { chShown = 200; renderChannels(); };
+  sync();
+}
+function renderChannels() {
+  if (!drawerPl) return;
+  const off = new Set([...$("g-box").querySelectorAll("input[data-g]")].filter((b) => !b.checked).map((b) => drawerPl.groups[+b.dataset.g][0]));
+  const q = $("ch-q").value.trim().toLowerCase();
+  const list = drawerPl.channels.filter((ch) => !q || ch.name.toLowerCase().includes(q) || ch.group.toLowerCase().includes(q));
+  $("ch-box").innerHTML = (list.length ? '<div class="chlist">' + list.slice(0, chShown).map((ch) =>
+    '<div class="chitem' + (off.has(ch.group) ? " off" : "") + '"><span class="muted num">' + ch.n + "</span><span>" + esc(ch.name) + '</span><span class="c-g">' + esc(ch.group) + (off.has(ch.group) ? " · скрыта" : "") + "</span></div>").join("") + "</div>"
+    : '<div class="empty">Каналы не найдены</div>') +
+    (list.length > chShown ? '<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="ch-more">Показать ещё (' + fmtN(list.length - chShown) + ")</button></div>" : "");
+  if ($("ch-more")) $("ch-more").onclick = () => { chShown += 500; renderChannels(); };
+}
+
+// ====================== СТАТУС СЕРВИСА ======================
+let stNext = 0;
+async function loadStatus() {
+  await refreshStatus();
+  timers.push(setInterval(() => {
+    if (page !== "status") return;
+    const left = Math.max(0, Math.ceil((stNext - Date.now()) / 1000));
+    $("st-upd").textContent = "Последнее обновление: " + (stLast ? time(stLast) : "—") + " | Следующее обновление через " + String(left).padStart(2, "0") + " сек.";
+    if (left <= 0 && !document.hidden) refreshStatus();
+  }, 1000));
+}
+let stLast = 0;
+async function refreshStatus() {
+  stNext = Date.now() + 30000;
+  const t0 = performance.now();
+  let s;
+  try { s = await api("/api/admin/status"); } catch (e) { $("st-hero").innerHTML = '<div class="bad">' + esc(e.message) + "</div>"; return; }
+  const rtt = Math.round(performance.now() - t0);
+  stLast = Date.now();
+  renderStatus(s, rtt);
+}
+const pct = (r) => r == null ? "—" : (r * 100).toFixed(3) + "%";
+function dayColor(r) { return r == null ? "var(--nodata)" : r >= 0.999 ? "var(--good)" : r >= 0.95 ? "var(--warn)" : "var(--crit)"; }
+function renderStatus(s, rtt) {
+  const live = s.live, comps = [["Сервер (API для приложений)", "ok"], ["База данных клиентов", "d1"], ["Хранилище плейлистов", "kv"]];
+  const allOk = live.ok;
+  $("st-hero").innerHTML = '<span class="big-dot" style="background:' + (allOk ? "var(--good)" : "var(--crit)") + '"></span><div><h2>' +
+    (allOk ? 'Все системы <span style="color:var(--good-t)">работают</span>' : 'Есть <span style="color:var(--crit-t)">сбой</span>') +
+    '</h2><div class="muted" style="margin-top:4px">' + (allOk ? "Приложения клиентов и админ-панель работают нормально" : "Часть сервиса сейчас не отвечает: " +
+    (live.d1 ? "" : "база данных ") + (live.kv ? "" : "хранилище плейлистов")) + "</div></div>";
+
+  // полоски за 90 дней
+  const byDay = new Map(s.days.map((d) => [d.day, d]));
+  const days = [];
+  for (let i = 89; i >= 0; i--) days.push(new Date(s.now - i * 86400000).toISOString().slice(0, 10));
+  $("st-rows").innerHTML = comps.map(([name, key]) => {
+    let tot = 0, good = 0;
+    const bars = days.map((day) => {
+      const d = byDay.get(day);
+      const r = d && d.total ? d[key] / d.total : null;
+      if (d) { tot += d.total; good += d[key]; }
+      const label = new Date(day + "T12:00:00Z").toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) + ": " + (r == null ? "нет данных" : pct(r) + " (" + d.total + " проверок)");
+      return '<i style="background:' + dayColor(r) + '" title="' + label + '"></i>';
+    }).join("");
+    const ok = live[key];
+    return '<div class="uprow"><div>' + name + '</div><div class="num" style="color:' + (tot ? (good / tot >= 0.999 ? "var(--good-t)" : "var(--warn)") : "var(--muted)") + '">' + (tot ? pct(good / tot) : "—") +
+      '</div><div class="bars">' + bars + '</div><div><span class="badge ' + (ok ? "on" : "") + '" style="' + (ok ? "" : "color:var(--crit-t)") + '">' + (ok ? "Работает" : "Сбой") + "</span></div></div>";
+  }).join("");
+
+  // общий аптайм
+  const win = (n) => { let t = 0, g = 0; days.slice(-n).forEach((day) => { const d = byDay.get(day); if (d) { t += d.total; g += d.ok; } }); return t ? g / t : null; };
+  const day24 = s.day && s.day.n ? s.day.ok / s.day.n : null;
+  $("st-overall").innerHTML = [[day24, "за 24 часа"], [win(7), "за 7 дней"], [win(30), "за 30 дней"], [win(90), "за 90 дней"]]
+    .map(([r, l]) => '<div><div class="stat-big num">' + pct(r) + '</div><div class="muted">' + l + "</div></div>").join("");
+
+  // скорость
+  const ms = (v) => v == null ? "—" : Math.round(v) + " мс";
+  $("st-speed").innerHTML = [[live.d1ms, "база данных сейчас"], [live.kvms, "хранилище сейчас"], [rtt, "отклик панели у вас"], [s.day && s.day.d1ms, "база в среднем за сутки"]]
+    .map(([v, l]) => '<div><div class="stat-big num">' + ms(v) + '</div><div class="muted">' + l + "</div></div>").join("");
+
+  // сведения
+  const nextCheck = Math.ceil(s.now / s.interval) * s.interval;
+  $("st-info").innerHTML = "<dt>Работает с</dt><dd>" + (s.since ? dt(s.since) + ' <span class="muted">(' + uptimeFor(s.now - s.since) + ")</span>" : "первая проверка в течение 5 минут") + "</dd>" +
+    "<dt>Последняя проверка</dt><dd>" + (s.last ? time(s.last.ts) + " — " + (s.last.ok ? '<span class="good">всё в порядке</span>' : '<span class="bad">сбой</span>') : "—") + "</dd>" +
+    "<dt>Следующая проверка</dt><dd>около " + time(nextCheck) + "</dd>" +
+    "<dt>Проверок за сутки</dt><dd>" + (s.day ? fmtN(s.day.n) : "0") + " из 288</dd>" +
+    "<dt>Где работает</dt><dd>Cloudflare Workers, бесплатный тариф</dd>";
+
+  $("st-inc").innerHTML = s.incidents.length ? '<div class="table-wrap"><table><thead><tr><th>Время</th><th>Что не работало</th></tr></thead><tbody>' +
+    s.incidents.map((i) => "<tr><td>" + dt(i.ts) + "</td><td>" + [i.d1 ? "" : "база данных", i.kv ? "" : "хранилище плейлистов"].filter(Boolean).join(", ") + "</td></tr>").join("") + "</tbody></table></div>"
+    : '<div class="empty">За последние 30 дней сбоев не было.</div>';
+}
+function uptimeFor(ms) {
+  const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, m = Math.floor(ms / 60000) % 60;
+  return d ? d + " " + plural(d, ["день", "дня", "дней"]) + " " + h + " ч" : h ? h + " ч " + m + " мин" : m + " мин";
+}
+
+// ---------- запуск ----------
+if (pw) start(); else showLogin();
+</script>
+</body>
+</html>

@@ -28,6 +28,17 @@ class PlayerActivity : Activity() {
     private lateinit var playerView: PlayerView
     private lateinit var title: TextView
     private var index = 0
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Отметка на сервере «смотрит такой-то канал»: через 15 с после переключения и потом раз в 5 минут. */
+    private val ping = object : Runnable {
+        override fun run() {
+            val ctx = applicationContext
+            val name = current().name
+            Thread { runCatching { Server.state(ctx, name) } }.start()
+            handler.postDelayed(this, 5 * 60_000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +69,7 @@ class PlayerActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        handler.removeCallbacks(ping)
         playerView.player = null
         player?.release()
         player = null
@@ -76,6 +88,8 @@ class PlayerActivity : Activity() {
         Playlist.saveLast(this, ch)
         Playback.play(this, p, ch)
         showTitle("${ch.number}. ${ch.name}")
+        handler.removeCallbacks(ping)
+        handler.postDelayed(ping, 15_000L)
     }
 
     private fun showTitle(text: String) {

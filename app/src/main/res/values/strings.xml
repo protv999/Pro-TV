@@ -33,7 +33,7 @@
     <string name="playing">В эфире</string>
 
     <string name="set_code">Код устройства</string>
-    <string name="set_device">Название в админ-панели</string>
+    <string name="set_device">Устройство</string>
     <string name="set_playlist">Плейлист</string>
     <string name="set_version">Версия приложения</string>
     <string name="set_playlist_value">Каналов: %1$d · обновлён %2$s</string>

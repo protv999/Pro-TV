@@ -34,10 +34,24 @@
 ```
 npm install
 npx wrangler login                     # вход в Cloudflare в браузере
-npx wrangler kv namespace create DB    # показывает id — вставить в wrangler.toml вместо REPLACE_WITH_KV_ID
+npx wrangler kv namespace create DB    # хранилище файлов плейлистов — id вставить в wrangler.toml
+npx wrangler d1 create pro-tv          # база клиентов и статистики — database_id вставить в wrangler.toml
+npx wrangler d1 execute pro-tv --remote --file schema.sql   # создать таблицы
+npx wrangler secret put ADMIN_LOGIN    # придумать логин админ-панели
 npx wrangler secret put ADMIN_PASSWORD # придумать пароль админ-панели
 npx wrangler deploy                    # показывает адрес вида https://pro-tv.<имя>.workers.dev
 ```
+
+Админ-панель: «Главная» (сводка и статистика), «Подключить клиента», «Клиенты» (карточка клиента,
+конструктор групп, перенос на новый код) и «Статус сервиса» (сервер проверяет себя каждые 5 минут).
+
+## Постоянный код устройства
+
+Код вычисляется из устройства: из заводского MAC-адреса (если система его отдаёт — тогда код переживает
+даже сброс до заводских настроек) или из ANDROID_ID (переживает переустановку приложения).
+ANDROID_ID зависит от ключа подписи APK, поэтому все версии приложения нужно подписывать **одним и тем же
+ключом**: путь и пароли задаются в `~/.gradle/gradle.properties` (`proTvKeystore`, `proTvKeystorePassword`,
+`proTvKeyAlias`, `proTvKeyPassword`). Файл ключа храните в надёжном месте и не выкладывайте в репозиторий.
 
 Затем этот адрес вписывается в `gradle.properties` (`proTvServer=...`), и приложение пересобирается.
 Админ-панель: `https://pro-tv.<имя>.workers.dev/admin`.

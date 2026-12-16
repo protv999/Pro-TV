@@ -25,7 +25,11 @@ object Playlist {
     fun loadFromDisk(ctx: Context): Boolean {
         val f = file(ctx)
         if (!f.exists() || f.length() == 0L) return false
+        // группы, которые владелец скрыл в админ-панели (конструктор групп)
+        val hidden = Server.hidden(ctx)
         channels = parse(f.readText())
+            .filter { it.group !in hidden }
+            .mapIndexed { i, ch -> if (ch.number == i + 1) ch else ch.copy(number = i + 1) }
         return channels.isNotEmpty()
     }
 

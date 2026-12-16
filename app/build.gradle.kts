@@ -11,8 +11,8 @@ android {
         applicationId = "com.mytv.player"
         minSdk = 21
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         // Адрес сервера с админ-панелью (задаётся в gradle.properties: proTvServer=...)
         val server = (project.findProperty("proTvServer") as String?) ?: "http://10.0.2.2:8787"
@@ -23,12 +23,28 @@ android {
         buildConfig = true
     }
 
+    // Постоянный ключ подписи. Важно для кода устройства: ANDROID_ID, из которого приложение
+    // получает код, остаётся прежним после переустановки, только если APK подписан тем же ключом.
+    // Путь и пароли берутся из ~/.gradle/gradle.properties или переменных окружения (в репозиторий не попадают):
+    //   proTvKeystore=..., proTvKeystorePassword=..., proTvKeyAlias=..., proTvKeyPassword=...
+    // Если их нет — подпись отладочным ключом этого компьютера.
+    fun prop(name: String) = (project.findProperty(name) as String?) ?: System.getenv(name)
+    val keystore = prop("proTvKeystore")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (keystore != null) {
+            create("permanent") {
+                storeFile = keystore
+                storePassword = prop("proTvKeystorePassword")
+                keyAlias = prop("proTvKeyAlias")
+                keyPassword = prop("proTvKeyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Пока подписываем отладочным ключом, чтобы APK сразу ставился.
-            // Перед публикацией в Google Play нужен свой ключ подписи.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("permanent") ?: signingConfigs.getByName("debug")
         }
     }
 

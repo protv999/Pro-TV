@@ -164,15 +164,18 @@ class MainActivity : Activity() {
         if (checking) return
         checking = true
         val ctx = applicationContext
+        // что сейчас показывается в окне предпросмотра — для статистики «Смотрят сейчас»
+        val watching = if (player?.isPlaying == true && tv.visibility == View.VISIBLE) previewChannel?.name else null
         Thread {
             val result = runCatching {
-                val st = Server.state(ctx)
+                val st = Server.state(ctx, watching)
                 var changed = false
                 if (st.ready) {
                     val sp = ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE)
                     if (force || sp.getLong("updated", -1) != st.updated || !Playlist.file(ctx).exists()) {
                         main.post { if (activation.visibility == View.VISIBLE) activationStatus.setText(R.string.activate_downloading) }
                         Server.download(st.url, Playlist.file(ctx))
+                        Server.saveHidden(ctx, st.hidden)
                         sp.edit().putLong("updated", st.updated).apply()
                         changed = true
                     }
@@ -198,7 +201,7 @@ class MainActivity : Activity() {
         lastState = st
         codeView.text = st.code
         findViewById<TextView>(R.id.set_code).text = st.code
-        findViewById<TextView>(R.id.set_device).text = st.name.ifEmpty { "—" }
+        findViewById<TextView>(R.id.set_device).text = android.os.Build.MODEL ?: "—"
         if (!st.ready) {
             // владелец отключил плейлист в админ-панели
             if (Playlist.channels.isNotEmpty()) Playlist.clear(this)

@@ -3,11 +3,36 @@ name = "pro-tv"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
-# Хранилище (Cloudflare KV). id подставляется после команды:
+# Хранилище файлов плейлистов (Cloudflare KV). id подставляется после команды:
 #   npx wrangler kv namespace create DB
 [[kv_namespaces]]
 binding = "DB"
 id = "caf671216a274dc8b8be4c7e1c1230bf"
 
-# Пароль админ-панели НЕ хранится здесь. Он задаётся один раз командой:
+# База данных клиентов и статистики (Cloudflare D1, бесплатно). Таблицы — в schema.sql:
+#   npx wrangler d1 execute pro-tv --remote --file schema.sql
+[[d1_databases]]
+binding = "SQL"
+database_name = "pro-tv"
+database_id = "3c65f5b1-eacf-4742-83d7-4e4f70851dcc"
+
+# Проверка здоровья сервера раз в 5 минут (страница «Статус сервиса»)
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Встроенные счётчики Cloudflare (не тратят лимит записей):
+#   ADMIN_LIMITER — не больше 60 запросов к админке в минуту с одного адреса (защита от подбора пароля)
+#   REG_LIMITER   — не больше 10 новых устройств в минуту с одного адреса
+[[ratelimits]]
+name = "ADMIN_LIMITER"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "REG_LIMITER"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+# Логин и пароль админ-панели НЕ хранятся здесь. Они задаются командами:
+#   npx wrangler secret put ADMIN_LOGIN
 #   npx wrangler secret put ADMIN_PASSWORD
