@@ -117,6 +117,10 @@
     <string name="set_start_hint">Последний канал включается во весь экран сразу при открытии приложения (кнопка «Назад» — к списку каналов). Запуск при включении приставки работает не на всех устройствах: некоторые Android TV это запрещают.</string>
     <string name="osd_channels">Каналы</string>
     <string name="no_channel_n">Нет канала %s</string>
-    <string name="list_hint">OK — смотреть · ◀ — группы · ▶ — закрыть</string>
+    <string name="list_hint">OK — смотреть · удерживайте OK — в избранное · ◀ — группы · ▶ — закрыть</string>
     <string name="no_prev">Предыдущего канала ещё нет</string>    <string name="groups_n">Группы · %d</string>
+    <string name="fav_ask_add">Добавить канал в избранное?</string>
+    <string name="fav_ask_remove">Убрать канал из избранного?</string>
+    <string name="fav_btn_add">Добавить</string>
+    <string name="fav_btn_remove">Убрать</string>
 </resources>

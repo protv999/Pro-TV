@@ -11,8 +11,8 @@ android {
         applicationId = "com.mytv.player"
         minSdk = 21
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.6.0"
+        versionCode = 11
+        versionName = "0.6.1"
 
         // Адрес сервера с админ-панелью (задаётся в gradle.properties: proTvServer=...)
         val server = (project.findProperty("proTvServer") as String?) ?: "http://10.0.2.2:8787"

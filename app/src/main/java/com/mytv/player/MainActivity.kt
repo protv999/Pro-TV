@@ -706,11 +706,14 @@ class MainActivity : Activity() {
         channelsView.requestFocus()
     }
 
+    /** Удержали OK (или МЕНЮ) на канале — спросить, добавить ли в избранное. */
     private fun toggleFav(pos: Int) {
         val ch = shown.getOrNull(pos) ?: return
-        val added = Playlist.toggleFavorite(this, ch)
+        FavDialog.show(this, ch) { favChanged() }
+    }
+
+    private fun favChanged() {
         favs = Playlist.favorites(this)
-        toast(getString(if (added) R.string.fav_added else R.string.fav_removed))
         (groupsView.adapter as BaseAdapter).notifyDataSetChanged()
         if (groups.getOrNull(currentGroup) is Group.Fav) selectGroup(currentGroup)
         else (channelsView.adapter as BaseAdapter).notifyDataSetChanged()

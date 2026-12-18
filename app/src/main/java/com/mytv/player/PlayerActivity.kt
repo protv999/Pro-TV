@@ -179,6 +179,15 @@ class PlayerActivity : Activity() {
         chlistTitle = findViewById(R.id.chlist_title)
         chlistView.adapter = listAdapter
         chlistView.setOnItemClickListener { _, _, pos, _ -> pickFromList(pos) }
+        // удержали OK на канале — окошко «добавить в избранное?» (видео продолжает идти)
+        chlistView.setOnItemLongClickListener { _, _, pos, _ ->
+            val ch = if (panelShowsGroups) null else panelChannels.getOrNull(pos)
+            if (ch != null) {
+                handler.removeCallbacks(hideList)
+                FavDialog.show(this, ch) { listAdapter.notifyDataSetChanged(); if (panelGroup == FAV) showPanelChannels(FAV) }
+            }
+            ch != null
+        }
         digits = DigitInput(findViewById(R.id.digits)) { onNumber(it) }
         findViewById<Button>(R.id.btn_channels).also { tintIcons(it) }.setOnClickListener { hideOsd(); showList() }
 
