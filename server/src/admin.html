@@ -230,6 +230,25 @@
         <div class="card"><h2>Версии приложения</h2><div id="versions"></div></div>
         <div class="card"><div class="card-head"><h2>Статус сервиса</h2><button class="btn ghost sm" data-go="status">Подробнее</button></div><div id="home-status"></div></div>
       </div>
+      <div class="grid g-2" style="margin-top:16px">
+        <div class="card">
+          <h2>Обновление приложения</h2>
+          <div id="upd-now" class="muted">Загрузка…</div>
+          <label for="upd-file" style="margin-top:14px">Новая версия (файл APK, например Moy-TV.apk с рабочего стола)</label>
+          <input id="upd-file" type="file" accept=".apk,application/vnd.android.package-archive">
+          <label class="row" style="gap:8px; margin-top:10px; font-weight:400; cursor:pointer"><input type="checkbox" id="upd-force"> Обязательное — без кнопки «Позже» (для срочных исправлений)</label>
+          <div class="row" style="margin-top:12px"><button class="btn" id="upd-send">Выпустить обновление</button><span id="upd-res"></span></div>
+          <p class="muted" style="margin:10px 0 0; font-size:13px">Приложения версии 0.8.0 и новее увидят «Есть обновление» в течение 5 минут. Версии до 0.8.0 обновлять вручную (один раз).</p>
+        </div>
+        <div class="card">
+          <h2>Защита плейлистов</h2>
+          <div id="sec-now" class="muted">Загрузка…</div>
+          <label class="row" style="gap:8px; margin-top:14px; font-weight:400; cursor:pointer"><input type="checkbox" id="sec-strict"> Пускать только защищённые версии приложения (0.8.0 и новее)</label>
+          <span id="sec-res"></span>
+          <p class="muted" style="margin:10px 0 0; font-size:13px">Защищённые версии не получают ссылку на ваш плейлист — сервер отдаёт его сам и только устройству с секретным ключом.
+            Включайте, когда все клиенты обновятся: у старых версий каналы перестанут загружаться.</p>
+        </div>
+      </div>
       <div class="card" style="margin-top:16px">
         <div class="card-head"><h2>Последние подключения</h2><button class="btn ghost sm" data-go="clients">Все клиенты</button></div>
         <div class="table-wrap"><table><thead><tr><th>Код</th><th>Примечание</th><th>Статус</th><th>Каналы</th><th>Добавлен</th></tr></thead><tbody id="home-recent"></tbody></table></div>
@@ -465,6 +484,11 @@ document.addEventListener("click", (e) => {
 
 // ====================== ГЛАВНАЯ ======================
 async function loadHome() {
+  await refreshHome();
+  loadUpdate();
+  timers.push(setInterval(() => { if (page === "home" && !document.hidden) refreshHome(); }, 60000));
+}
+async function refreshHome() {
   $("home-date").textContent = new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   try {
     const [o, c] = await Promise.all([api("/api/admin/overview"), api("/api/admin/clients")]);
@@ -472,9 +496,47 @@ async function loadHome() {
     renderHome(o);
     $("home-upd").textContent = "Обновлено в " + time(Date.now());
   } catch (e) { $("kpis").innerHTML = '<div class="card bad">' + esc(e.message) + "</div>"; }
-  timers.push(setInterval(() => { if (page === "home" && !document.hidden) loadHome(); }, 60000));
 }
-$("home-reload").onclick = loadHome;
+$("home-reload").onclick = () => { refreshHome(); loadUpdate(); };
+
+// ---------- обновление приложения и защита ----------
+const mb = (n) => (n / 1048576).toFixed(1).replace(".", ",") + " МБ";
+async function loadUpdate() {
+  let d;
+  try { d = await api("/api/admin/update"); } catch (e) { $("upd-now").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; return; }
+  const u = d.update;
+  $("upd-now").innerHTML = u
+    ? '<div class="row" style="justify-content:space-between"><span><b style="color:var(--text)">Выпущена версия ' + esc(u.name) + "</b> · " + mb(u.size) + " · " + dt(u.at) +
+      (u.force ? ' · <span class="badge wait">обязательное</span>' : "") + '</span><button class="btn ghost sm" id="upd-cancel">Отозвать</button></div>'
+    : "Обновление не выпущено — у всех та версия, что установлена.";
+  if ($("upd-cancel")) $("upd-cancel").onclick = async () => {
+    if (!confirm("Отозвать обновление " + u.name + "? Приложения перестанут его предлагать (кто уже обновился — останется на новой версии).")) return;
+    try { await api("/api/admin/update-cancel", { body: {} }); loadUpdate(); } catch (e) { alert(e.message); }
+  };
+  const dv = d.devices;
+  $("sec-now").innerHTML = "Устройств с секретным ключом: <b style=\"color:var(--text)\">" + fmtN(dv.secured) + " из " + fmtN(dv.total) + "</b>" +
+    (dv.total - dv.secured ? '<div style="margin-top:4px">Без ключа: ' + fmtN(dv.total - dv.secured) + " — старые версии, им ещё нужно обновиться</div>" : "");
+  $("sec-strict").checked = d.strict;
+}
+$("upd-send").onclick = async () => {
+  const f = $("upd-file").files[0];
+  if (!f) { result($("upd-res"), "err", "Выберите файл APK"); return; }
+  const force = $("upd-force").checked;
+  if (force && !confirm("Сделать обновление обязательным? У клиентов окно «Есть обновление» нельзя будет закрыть, пока они его не установят.")) return;
+  result($("upd-res"), "busy", "Загружаю " + mb(f.size) + "…");
+  try {
+    const r = await api("/api/admin/update?force=" + (force ? 1 : 0), { body: f });
+    result($("upd-res"), "ok", "Выпущена версия " + r.update.name + " — приложения предложат обновиться в течение 5 минут");
+    $("upd-file").value = ""; $("upd-force").checked = false;
+    loadUpdate();
+  } catch (e) { result($("upd-res"), "err", e.message); }
+};
+$("sec-strict").onchange = async (e) => {
+  const on = e.target.checked;
+  if (on && !confirm("Включить строгую защиту? Устройства со старой версией приложения (до 0.8.0) перестанут получать плейлист, пока их не обновят.")) { e.target.checked = false; return; }
+  try { await api("/api/admin/strict", { body: { on } }); result($("sec-res"), "ok", on ? "Включено" : "Выключено"); }
+  catch (err) { e.target.checked = !on; result($("sec-res"), "err", err.message); }
+};
 
 function kpi(label, value, sub, color) {
   return '<div class="card kpi"><div class="k-label">' + (color ? '<span class="dot" style="background:' + color + '"></span>' : "") + esc(label) +
@@ -757,7 +819,9 @@ async function openClient(code) {
       "<dt>Последний раз в сети</dt><dd>" + (c.seen ? dt(c.seen) + ' <span class="muted">(' + ago(c.seen) + ")</span>" : "—") + "</dd>" +
       "<dt>Устройство появилось</dt><dd>" + dt(c.created) + "</dd>" +
       "<dt>Приложение</dt><dd>" + (c.app ? "версия " + esc(c.app) : '<span class="muted">старая версия (до 0.3)</span>') + "</dd>" +
-      "<dt>Модель</dt><dd>" + esc(c.model || "—") + "</dd></dl>" +
+      "<dt>Модель</dt><dd>" + esc(c.model || "—") + "</dd>" +
+      "<dt>Защита</dt><dd>" + (c.secured ? '<span class="badge on">Секретный ключ</span> <button class="btn ghost sm" id="d-resetkey">Сбросить ключ</button>'
+        : '<span class="badge wait">Без ключа</span><span class="sub">старая версия приложения — плейлист защищён слабее, обновите до 0.8.0</span>') + "</dd></dl>" +
       '<label for="d-note">Примечание</label><textarea id="d-note" maxlength="500" placeholder="Видно только вам">' + esc(c.note) + "</textarea>" +
       '<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="d-save-note">Сохранить примечание</button><span id="d-note-res"></span></div></div>' +
     '<div class="card section"><div class="card-head"><h2>История просмотров</h2><div class="row" id="h-days">' +
@@ -779,6 +843,11 @@ async function openClient(code) {
   if ($("d-copy")) $("d-copy").onclick = () => navigator.clipboard.writeText(c.url).then(() => { $("d-copy").textContent = "Скопировано"; });
   if ($("d-dl")) $("d-dl").onclick = downloadFile;
   if ($("d-move")) $("d-move").onclick = moveClient;
+  if ($("d-resetkey")) $("d-resetkey").onclick = async () => {
+    if (!confirm("Сбросить ключ устройства " + c.code + "?\n\nНужно, если у клиента ошибка «Ключ устройства не подходит» (например, он очистил данные приложения). " +
+      "Устройство получит новый ключ при следующей проверке.")) return;
+    try { await api("/api/admin/resetkey", { body: { code: c.code } }); openClient(c.code); } catch (e) { alert(e.message); }
+  };
   if ($("d-save-epg")) $("d-save-epg").onclick = async () => {
     try { await api("/api/admin/epg", { body: { code: c.code, epg: $("d-epg").value.trim() } }); result($("d-epg-res"), "ok", "Сохранено, ТВ подхватит в течение 5 минут"); refreshListsQuietly(); }
     catch (e) { result($("d-epg-res"), "err", e.message); }

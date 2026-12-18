@@ -4,8 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- открыть приложение при включении приставки (если включено в настройках) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- открыть приложение при включении приставки (если включено в настройках) -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- обновление прямо в приложении (новую версию выпускает владелец в админ-панели) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Работает и на телефонах, и на Android TV (пульт вместо сенсора) -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -41,6 +41,20 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- ответ системного установщика при обновлении -->
+        <receiver
+            android:name=".Updater$InstallReceiver"
+            android:exported="false" />
+
+        <!-- приложение обновилось — открыть его снова -->
+        <receiver
+            android:name=".Updater$UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
     </application>

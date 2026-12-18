@@ -132,7 +132,11 @@ class PlayerActivity : Activity() {
         override fun run() {
             val ctx = applicationContext
             val name = current().name
-            Thread { runCatching { Server.state(ctx, name) } }.start()
+            Thread {
+                runCatching { Server.state(ctx, name) }
+                // вышла новая версия — окошко прямо поверх видео
+                handler.post { if (!isFinishing) Updater.offer(this@PlayerActivity) }
+            }.start()
             handler.postDelayed(this, 5 * 60_000L)
         }
     }

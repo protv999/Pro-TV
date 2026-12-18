@@ -123,4 +123,17 @@
     <string name="fav_ask_remove">Убрать канал из избранного?</string>
     <string name="fav_btn_add">Добавить</string>
     <string name="fav_btn_remove">Убрать</string>
+
+    <!-- обновление приложения -->
+    <string name="upd_title">Есть обновление</string>
+    <string name="upd_text">Новая версия %1$s (у вас %2$s) · %3$s</string>
+    <string name="upd_text_force">Новая версия %1$s (у вас %2$s) · %3$s\nЭто важное обновление — установите его, чтобы продолжить.</string>
+    <string name="upd_install">Установить</string>
+    <string name="upd_later">Позже</string>
+    <string name="upd_loading">Загрузка… %d%%</string>
+    <string name="upd_installing">Открываю установку…</string>
+    <string name="upd_error">Не удалось обновить: %s</string>
+    <string name="upd_allow">Разрешите «Мой ТВ» устанавливать приложения: в открывшихся настройках включите переключатель, вернитесь и нажмите «Установить» ещё раз.</string>
+    <string name="upd_allow_manual">Разрешите «Мой ТВ» устанавливать приложения: Настройки → Приложения → Специальный доступ → Установка неизвестных приложений → «Мой ТВ». Затем нажмите «Установить» ещё раз.</string>
+    <string name="upd_failed">Обновление не установилось. Попробуйте ещё раз.</string>
 </resources>

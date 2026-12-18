@@ -1,11 +1,16 @@
 // Сервер Pro-TV (Cloudflare Workers, бесплатный тариф).
 //
-// Приложение:
-//   POST /api/register  {id}         -> {code}        — устройство получает свой 6-значный код
-//   GET  /api/state?id=&v=&m=&w=&ch=  -> {code, ready, url, updated, hidden, epg}
-//        v — версия приложения, m — модель, w=1 — сейчас смотрит, ch — какой канал
-//   GET  /api/m3u?id=                -> текст плейлиста (если он загружен файлом)
+// Приложение (с версии 0.8.0 каждый запрос несёт секретный ключ устройства в заголовке X-Device-Token):
+//   POST /api/register  {id, tk:1}   -> {code, token}  — устройство получает свой 6-значный код и ключ
+//   GET  /api/state?id=&v=&vc=&m=&w=&ch=&tk=1  -> {code, ready, url, updated, hidden, epg, update, token?}
+//        v/vc — версия приложения, m — модель, w=1 — сейчас смотрит, ch — какой канал
+//   GET  /api/m3u?id=                -> плейлист. Ссылку на плейлист поставщика приложение НЕ получает:
+//                                       сервер сам скачивает его и отдаёт только устройству с верным ключом
 //   POST /api/views  {id, now, views:[[канал, начало, секунд], ...]}  — история просмотров
+//   GET  /api/apk?id=                -> файл обновления приложения (если владелец выпустил новую версию)
+//
+// Устройства старых версий (до 0.8.0) работают без ключа, пока в админ-панели не включено
+// «Пускать только защищённые версии». Ключ хранится в базе в виде хеша SHA-256.
 //
 // Админ-панель (/admin) — только с логином ADMIN_LOGIN и паролем ADMIN_PASSWORD (секреты Cloudflare):
 //   GET  /api/admin/overview          сводка для главной страницы
@@ -18,6 +23,11 @@
 //   GET  /api/admin/m3u?code=         скачать файл плейлиста клиента
 //   GET  /api/admin/fetch?url=        загрузить плейлист по ссылке (чтобы панель посчитала каналы)
 //   GET  /api/admin/status            статус сервиса
+//   GET  /api/admin/update            выпущенное обновление и режим «только защищённые версии»
+//   POST /api/admin/update?force=     выпустить обновление (тело — файл APK)
+//   POST /api/admin/update-cancel     отозвать обновление
+//   POST /api/admin/strict {on}       пускать только версии с ключом (0.8.0+)
+//   POST /api/admin/resetkey {code}   сбросить ключ устройства (устройство получит новый при следующей проверке)
 //
 // Хранилища:
 //   D1  (SQL)  — клиенты, проверки здоровья, итоги по дням (см. schema.sql)
@@ -30,6 +40,8 @@ import ADMIN_HTML from "./admin.html"; // страница админ-панел
 const ID_RE = /^[a-f0-9]{32}$/;
 const CODE_RE = /^\d{6}$/;
 const MAX_M3U = 20 * 1024 * 1024; // KV хранит до 25 МБ на запись
+const MAX_APK = 24 * 1024 * 1024;
+const PACKAGE = "com.mytv.player";
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * MIN;
 const ONLINE = 7 * MIN; // приложение отмечается раз в 5 минут -> «в сети», если было меньше 7 минут назад
@@ -42,9 +54,10 @@ export default {
       if (req.method === "OPTIONS") return new Response(null, { headers: cors() });
       if (p === "/" || p === "/admin") return html(ADMIN_HTML);
       if (p === "/api/register" && req.method === "POST") return await register(req, env);
-      if (p === "/api/state" && req.method === "GET") return await state(url, env);
-      if (p === "/api/m3u" && req.method === "GET") return await m3u(url, env);
+      if (p === "/api/state" && req.method === "GET") return await state(req, url, env);
+      if (p === "/api/m3u" && req.method === "GET") return await m3u(req, url, env);
       if (p === "/api/views" && req.method === "POST") return await views(req, env);
+      if (p === "/api/apk" && req.method === "GET") return await apk(req, url, env);
       if (p.startsWith("/api/admin/")) {
         const denied = await checkAdmin(req, env);
         if (denied) return denied;
@@ -70,31 +83,62 @@ async function register(req, env) {
   const id = String(body.id || "");
   if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
   let dev = await getDevice(env, id);
+  let token = "";
   if (!dev) {
     // новые устройства — не больше 10 в минуту с одного адреса
     if (!(await allowed(env.REG_LIMITER, ip(req)))) return json({ error: "Слишком много запросов. Подождите минуту." }, 429);
     await migrateKv(env); // чтобы новый код не совпал со старым, ещё не перенесённым
     const now = Date.now();
+    // ключ выдаём только новым версиям приложения (они присылают tk=1 и умеют его хранить)
+    if (body.tk) token = newToken();
+    const hash = token ? await sha256(token) : "";
     for (let i = 0; i < 20 && !dev; i++) {
       const code = String((crypto.getRandomValues(new Uint32Array(1))[0] % 900000) + 100000);
-      const r = await env.SQL.prepare("INSERT OR IGNORE INTO devices (id, code, created, seen) VALUES (?, ?, ?, ?)")
-        .bind(id, code, now, now).run();
+      const r = await env.SQL.prepare("INSERT OR IGNORE INTO devices (id, code, created, seen, token) VALUES (?, ?, ?, ?, ?)")
+        .bind(id, code, now, now, hash).run();
       if (r.meta.changes) dev = { code };
-      else dev = await getDevice(env, id); // код занят — пробуем другой (или устройство уже создано параллельно)
+      else { dev = await getDevice(env, id); if (dev) token = ""; } // код занят — пробуем другой (или устройство уже создано параллельно)
     }
     if (!dev) throw new Error("не удалось выдать код");
   }
-  return json({ code: dev.code });
+  // уже существующему устройству ключ здесь не выдаётся (его получают только через /api/state, см. ниже)
+  return json(token ? { code: dev.code, token } : { code: dev.code });
 }
 
-async function state(url, env) {
+/**
+ * Проверить устройство: известно ли оно и верный ли ключ.
+ * Возвращает [dev, null] или [null, ответ-ошибку]. Устройство без ключа (старая версия) пускаем,
+ * если не включён строгий режим.
+ */
+async function device(req, env, id) {
+  if (!ID_RE.test(id)) return [null, json({ error: "bad id" }, 400)];
+  const dev = await getDevice(env, id);
+  if (!dev) return [null, json({ error: "unknown device" }, 404)];
+  const given = req.headers.get("x-device-token") || "";
+  if (dev.token) {
+    if (!given || !(await sameText(await sha256(given), dev.token))) {
+      return [null, json({ error: "Ключ устройства не подходит. Попросите владельца сбросить ключ этого устройства в админ-панели." }, 403)];
+    }
+  } else if (!given && (await strictMode(env))) {
+    return [null, json({ error: "Устаревшая версия приложения. Установите новую версию «Мой ТВ»." }, 426)];
+  }
+  return [dev, null];
+}
+
+async function state(req, url, env) {
   const q = url.searchParams;
   const id = q.get("id") || "";
-  if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
-  const dev = await getDevice(env, id);
-  if (!dev) return json({ error: "unknown device" }, 404);
+  const [dev, denied] = await device(req, env, id);
+  if (denied) return denied;
 
   const now = Date.now();
+  // устройство новой версии ещё без ключа (обновилось со старой или ключ сброшен владельцем) — выдаём
+  let token = "";
+  if (!dev.token && q.get("tk") === "1") {
+    token = newToken();
+    const r = await env.SQL.prepare("UPDATE devices SET token = ? WHERE id = ? AND token = ''").bind(await sha256(token), id).run();
+    if (!r.meta.changes) token = ""; // ключ уже выдан параллельным запросом
+  }
   const w = q.get("w") === "1" ? 1 : 0;
   const ch = w ? (q.get("ch") || "").slice(0, 120) : "";
   const app = (q.get("v") || "").slice(0, 20);
@@ -106,17 +150,60 @@ async function state(url, env) {
       .bind(now, w, ch, app || dev.app, model || dev.model, id).run();
   }
   const ready = dev.kind !== "";
-  const playlist = dev.kind === "file" ? new URL("/api/m3u?id=" + id, url.origin).toString() : dev.url;
-  return json({ code: dev.code, ready, name: "", url: ready ? playlist : "", updated: dev.updated, hidden: ready ? parse(dev.hidden, []) : [],
-    epg: ready ? dev.epg || "" : "" });
+  // Новым версиям (с ключом) ссылку поставщика не показываем вовсе — плейлист отдаёт сам сервер.
+  // Старым (без ключа) — как раньше, иначе они перестанут работать до обновления.
+  const secure = q.get("tk") === "1" || dev.token;
+  const playlist = dev.kind === "file" || secure ? new URL("/api/m3u?id=" + id, url.origin).toString() : dev.url;
+  const out = { code: dev.code, ready, name: "", url: ready ? playlist : "", updated: dev.updated, hidden: ready ? parse(dev.hidden, []) : [],
+    epg: ready ? dev.epg || "" : "" };
+  // обновление приложения, если владелец выпустил версию новее
+  const upd = await published(env);
+  const vc = Number(q.get("vc")) || 0;
+  if (upd && vc && vc < upd.code) out.update = { code: upd.code, name: upd.name, size: upd.size, force: !!upd.force };
+  if (token) out.token = token;
+  return json(out);
 }
 
-async function m3u(url, env) {
-  const id = url.searchParams.get("id") || "";
-  if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
-  const body = await env.DB.get("m3u:" + id, "stream");
-  if (body == null) return json({ error: "no playlist" }, 404);
-  return new Response(body, { headers: { "content-type": "audio/x-mpegurl; charset=utf-8", ...cors() } });
+async function m3u(req, url, env) {
+  const [dev, denied] = await device(req, env, url.searchParams.get("id") || "");
+  if (denied) return denied;
+  const head = { "content-type": "audio/x-mpegurl; charset=utf-8", "cache-control": "no-store", ...cors() };
+  if (dev.kind === "file") {
+    const body = await env.DB.get("m3u:" + dev.id, "stream");
+    if (body == null) return json({ error: "no playlist" }, 404);
+    return new Response(body, { headers: head });
+  }
+  if (dev.kind !== "url") return json({ error: "no playlist" }, 404);
+  // плейлист по ссылке: скачиваем сами, чтобы ссылка поставщика не попала на устройство
+  let r;
+  try {
+    r = await fetch(dev.url, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (Pro-TV)" } });
+  } catch (e) {
+    return json({ error: "Не удалось скачать плейлист у поставщика: " + ((e && e.message) || e) }, 502);
+  }
+  if (!r.ok) return json({ error: "Поставщик плейлиста ответил ошибкой " + r.status }, 502);
+  return new Response(r.body, { headers: head });
+}
+
+// Файл обновления приложения — только своим устройствам
+async function apk(req, url, env) {
+  const [, denied] = await device(req, env, url.searchParams.get("id") || "");
+  if (denied) return denied;
+  const upd = await published(env);
+  if (!upd) return json({ error: "no update" }, 404);
+  const body = await env.DB.get("apk:" + upd.code, "stream");
+  if (body == null) return json({ error: "Файл обновления ещё загружается, попробуйте через минуту" }, 404);
+  return new Response(body, { headers: { "content-type": "application/vnd.android.package-archive",
+    "content-length": String(upd.size), "cache-control": "no-store" } });
+}
+
+async function published(env) {
+  const r = await env.SQL.prepare("SELECT v FROM meta WHERE k = 'update'").first();
+  return r ? parse(r.v, null) : null;
+}
+async function strictMode(env) {
+  const r = await env.SQL.prepare("SELECT v FROM meta WHERE k = 'strict'").first();
+  return !!(r && r.v === "1");
 }
 
 // История просмотров. Приложение присылает законченные просмотры и тот, что идёт сейчас
@@ -124,9 +211,8 @@ async function m3u(url, env) {
 async function views(req, env) {
   const b = await req.json().catch(() => ({}));
   const id = String(b.id || "");
-  if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
-  const dev = await env.SQL.prepare("SELECT id FROM devices WHERE id = ?").bind(id).first();
-  if (!dev) return json({ error: "unknown device" }, 404);
+  const [, denied] = await device(req, env, id);
+  if (denied) return denied;
   const now = Date.now();
   const sent = Number(b.now) || now;
   const skew = Math.abs(now - sent) < 60 * 1000 ? 0 : Math.round((now - sent) / 1000) * 1000; // часы устройства спешат/отстают
@@ -163,7 +249,8 @@ async function checkAdmin(req, env) {
 
 const CLIENT_COLS = `code, note, kind, url, file_name AS fileName, channels, json_array_length(group_list) AS groups,
   epg, epg_auto AS epgAuto, archive,
-  json_array_length(hidden) AS hiddenGroups, created, assigned, updated, seen, watching, channel, app, model`;
+  json_array_length(hidden) AS hiddenGroups, created, assigned, updated, seen, watching, channel, app, model,
+  token != '' AS secured`;
 
 const ADMIN = {
   async "GET overview"(req, env) {
@@ -221,6 +308,54 @@ const ADMIN = {
         FROM views WHERE device = ?1 AND start + skew > ?2`).bind(dev.id, from),
     ]);
     return json({ now, days, views: list.results, top: top.results, total: sum.results[0] });
+  },
+
+  // ---------- обновление приложения ----------
+  async "GET update"(req, env) {
+    const [devs] = await env.SQL.batch([
+      env.SQL.prepare("SELECT count(*) AS total, coalesce(sum(token != ''), 0) AS secured FROM devices"),
+    ]);
+    return json({ now: Date.now(), update: await published(env), strict: await strictMode(env), devices: devs.results[0] });
+  },
+
+  // выпустить обновление: тело запроса — APK. Версию и пакет сервер читает из самого файла.
+  async "POST update"(req, env, url) {
+    const data = await req.arrayBuffer();
+    if (!data.byteLength) return json({ error: "Файл пустой" }, 400);
+    if (data.byteLength > MAX_APK) return json({ error: "Файл больше 24 МБ" }, 400);
+    let info;
+    try { info = await apkInfo(data); } catch (e) { return json({ error: "Это не похоже на APK: " + ((e && e.message) || e) }, 400); }
+    if (info.package !== PACKAGE) return json({ error: `Это другое приложение (${info.package}), а не «Мой ТВ»` }, 400);
+    if (!info.code) return json({ error: "В файле не найден номер версии" }, 400);
+    const prev = await published(env);
+    await env.DB.put("apk:" + info.code, data);
+    const upd = { code: info.code, name: info.name, size: data.byteLength, force: url.searchParams.get("force") === "1", at: Date.now() };
+    await env.SQL.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('update', ?)").bind(JSON.stringify(upd)).run();
+    if (prev && prev.code !== info.code) await env.DB.delete("apk:" + prev.code);
+    return json({ ok: true, update: upd });
+  },
+
+  async "POST update-cancel"(req, env) {
+    const prev = await published(env);
+    await env.SQL.prepare("DELETE FROM meta WHERE k = 'update'").run();
+    if (prev) await env.DB.delete("apk:" + prev.code);
+    return json({ ok: true });
+  },
+
+  // пускать только версии с ключом устройства (0.8.0+)
+  async "POST strict"(req, env) {
+    const b = await req.json().catch(() => ({}));
+    await env.SQL.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('strict', ?)").bind(b.on ? "1" : "0").run();
+    return json({ ok: true });
+  },
+
+  // сбросить ключ устройства: например, если клиент переустановил приложение со сбросом данных
+  async "POST resetkey"(req, env) {
+    const b = await req.json().catch(() => ({}));
+    const dev = await byCode(env, b.code);
+    if (!dev) return json({ error: "Клиент не найден" }, 404);
+    await env.SQL.prepare("UPDATE devices SET token = '' WHERE id = ?").bind(dev.id).run();
+    return json({ ok: true });
   },
 
   async "POST upload"(req, env, url) {
@@ -473,6 +608,92 @@ function groupsJson(g) {
   return JSON.stringify(g.slice(0, 5000).map((x) => [String((x && x[0]) || "").slice(0, 200), num(x && x[1])]));
 }
 
+// секретный ключ устройства: 32 случайных байта
+function newToken() {
+  return [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function sha256(s) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Пакет и версия из APK: APK — это zip, в нём двоичный AndroidManifest.xml.
+ * Читаем атрибуты package, versionCode, versionName корневого тега <manifest>.
+ */
+async function apkInfo(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  // конец zip: запись «конец центрального каталога» (сигнатура 0x06054b50)
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("не zip-архив");
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  let entry = null;
+  for (let i = 0; i < count; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error("повреждён каталог архива");
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+    if (name === "AndroidManifest.xml") { entry = { method, csize, local }; break; }
+    p += 46 + nlen + xlen + clen;
+  }
+  if (!entry) throw new Error("нет AndroidManifest.xml");
+  const lh = entry.local;
+  const start = lh + 30 + dv.getUint16(lh + 26, true) + dv.getUint16(lh + 28, true);
+  let xml = u8.subarray(start, start + entry.csize);
+  if (entry.method === 8) {
+    const ds = new Blob([xml]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    xml = new Uint8Array(await new Response(ds).arrayBuffer());
+  } else if (entry.method !== 0) throw new Error("неизвестное сжатие");
+  return axmlManifest(xml);
+}
+
+function axmlManifest(x) {
+  const dv = new DataView(x.buffer, x.byteOffset, x.byteLength);
+  let strings = [];
+  let p = 8; // после заголовка файла
+  while (p + 8 <= x.length) {
+    const type = dv.getUint16(p, true), hsize = dv.getUint16(p + 2, true), size = dv.getUint32(p + 4, true);
+    if (!size) break;
+    if (type === 0x0001) { // таблица строк
+      const n = dv.getUint32(p + 8, true), utf8 = (dv.getUint32(p + 16, true) & 0x100) !== 0, sstart = dv.getUint32(p + 20, true);
+      strings = [];
+      for (let i = 0; i < n; i++) {
+        let o = p + sstart + dv.getUint32(p + hsize + i * 4, true);
+        if (utf8) {
+          o += x[o] & 0x80 ? 2 : 1; // длина в символах
+          let len = x[o]; if (len & 0x80) { len = ((len & 0x7f) << 8) | x[o + 1]; o += 2; } else o += 1;
+          strings.push(new TextDecoder().decode(x.subarray(o, o + len)));
+        } else {
+          let len = dv.getUint16(o, true); if (len & 0x8000) { len = ((len & 0x7fff) << 16) | dv.getUint16(o + 2, true); o += 4; } else o += 2;
+          let s = ""; for (let k = 0; k < len; k++) s += String.fromCharCode(dv.getUint16(o + k * 2, true));
+          strings.push(s);
+        }
+      }
+    } else if (type === 0x0102) { // начало тега
+      const ext = p + hsize;
+      if (strings[dv.getUint32(ext + 4, true)] === "manifest") {
+        const astart = dv.getUint16(ext + 8, true), asize = dv.getUint16(ext + 10, true), acount = dv.getUint16(ext + 12, true);
+        const out = { package: "", code: 0, name: "" };
+        for (let i = 0; i < acount; i++) {
+          const a = ext + astart + i * asize;
+          const name = strings[dv.getUint32(a + 4, true)];
+          const raw = dv.getUint32(a + 8, true), vtype = x[a + 15], data = dv.getUint32(a + 16, true);
+          const str = raw !== 0xffffffff ? strings[raw] : vtype === 0x03 ? strings[data] : String(data);
+          if (name === "package") out.package = str;
+          else if (name === "versionCode") out.code = vtype >= 0x10 && vtype <= 0x1f ? data : Number(str) || 0;
+          else if (name === "versionName") out.name = str;
+        }
+        return out;
+      }
+    }
+    p += size;
+  }
+  throw new Error("тег manifest не найден");
+}
+
 function ip(req) { return req.headers.get("cf-connecting-ip") || "local"; }
 function decode(s) { try { return decodeURIComponent(s); } catch { return ""; } }
 async function allowed(limiter, key) {
@@ -495,7 +716,7 @@ async function sameText(a, b) {
 }
 
 function cors() {
-  return { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization, x-admin-login", "access-control-allow-methods": "GET, POST, OPTIONS" };
+  return { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization, x-admin-login, x-device-token", "access-control-allow-methods": "GET, POST, OPTIONS" };
 }
 function json(o, status = 200) {
   return new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...cors() } });

@@ -428,6 +428,8 @@ class MainActivity : Activity() {
             Epg.ensure(this, st.epg, force = force)
         }
         updateSettings()
+        // владелец выпустил новую версию — предложить обновиться
+        if (!fullscreenPending) Updater.offer(this)
     }
 
     private fun ownEpg() = getSharedPreferences("pro_tv", Context.MODE_PRIVATE).getString("epg_own", "") ?: ""

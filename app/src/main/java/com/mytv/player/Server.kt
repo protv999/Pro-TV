@@ -90,30 +90,76 @@ object Server {
      */
     fun state(ctx: Context, watching: String? = null): State {
         val id = deviceId(ctx)
-        val q = StringBuilder("${BuildConfig.SERVER_URL}/api/state?id=$id")
+        token = token ?: ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("token", null)
+        // tk=1 — эта версия умеет секретный ключ: сервер выдаст его, если ещё не выдал,
+        // и не будет присылать ссылку поставщика плейлиста (плейлист отдаёт сам сервер)
+        val q = StringBuilder("${BuildConfig.SERVER_URL}/api/state?id=$id&tk=1")
             .append("&v=").append(enc(BuildConfig.VERSION_NAME))
+            .append("&vc=").append(BuildConfig.VERSION_CODE)
             .append("&m=").append(enc(Build.MODEL ?: ""))
         if (!watching.isNullOrEmpty()) q.append("&w=1&ch=").append(enc(watching.take(120)))
         val (status, body) = http("GET", q.toString())
         if (status == 404) {
-            val (s2, b2) = http("POST", "${BuildConfig.SERVER_URL}/api/register", """{"id":"$id"}""")
-            if (s2 != 200) error("сервер ответил $s2")
-            val code = JSONObject(b2).getString("code")
+            val (s2, b2) = http("POST", "${BuildConfig.SERVER_URL}/api/register", """{"id":"$id","tk":1}""")
+            if (s2 != 200) error(serverError(s2, b2))
+            val j = JSONObject(b2)
+            j.optString("token").takeIf { it.isNotEmpty() }?.let { saveToken(ctx, it) }
+            val code = j.getString("code")
             saveCode(ctx, code)
             return State(code, false, "", 0, emptyList())
         }
-        if (status != 200) error("сервер ответил $status")
+        if (status != 200) error(serverError(status, body))
         val j = JSONObject(body)
+        j.optString("token").takeIf { it.isNotEmpty() }?.let { saveToken(ctx, it) }
         val hidden = j.optJSONArray("hidden")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
         val st = State(j.getString("code"), j.optBoolean("ready"), j.optString("url"), j.optLong("updated"), hidden, j.optString("epg"))
+        Updater.available = j.optJSONObject("update")?.let {
+            Updater.Info(it.optInt("code"), it.optString("name"), it.optLong("size"), it.optBoolean("force"))
+        }
         saveCode(ctx, st.code)
         runCatching { sendViews(ctx) } // история просмотров — не страшно, если не ушла: уйдёт в следующий раз
         return st
     }
 
+    /** Секретный ключ устройства: выдаётся сервером один раз, без него сервер не отдаёт плейлист. */
+    @Volatile private var token: String? = null
+
+    private fun saveToken(ctx: Context, t: String) {
+        token = t
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("token", t).apply()
+    }
+
+    private fun serverError(status: Int, body: String): String =
+        runCatching { JSONObject(body).optString("error") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "сервер ответил $status"
+
+    /** Скачать файл обновления с нашего сервера. [progress] — проценты. */
+    fun downloadApk(ctx: Context, dst: File, progress: (Int) -> Unit) {
+        val c = open("${BuildConfig.SERVER_URL}/api/apk?id=${deviceId(ctx)}")
+        try {
+            if (c.responseCode != 200) error(serverError(c.responseCode, c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""))
+            val total = c.contentLength.toLong().takeIf { it > 0 } ?: Updater.available?.size ?: 0L
+            var done = 0L; var last = -1
+            c.inputStream.use { inp ->
+                dst.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = inp.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); done += n
+                        val pct = if (total > 0) (done * 100 / total).toInt() else 0
+                        if (pct != last) { last = pct; progress(pct) }
+                    }
+                }
+            }
+            if (total > 0 && done != total) error("файл скачался не полностью")
+        } finally {
+            c.disconnect()
+        }
+    }
+
     /** Отправить историю просмотров (см. [Watch]). */
     fun sendViews(ctx: Context) {
         val (views, n) = Watch.pending(ctx) ?: return
+        token = token ?: ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("token", null)
         val body = JSONObject().put("id", deviceId(ctx)).put("now", System.currentTimeMillis()).put("views", views)
         val (status, _) = http("POST", "${BuildConfig.SERVER_URL}/api/views", body.toString())
         if (status == 200) Watch.sent(ctx, n)
@@ -132,7 +178,7 @@ object Server {
     fun download(url: String, dst: File) {
         val c = open(url)
         try {
-            if (c.responseCode !in 200..299) error("плейлист: ответ ${c.responseCode}")
+            if (c.responseCode !in 200..299) error("плейлист: " + serverError(c.responseCode, c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""))
             val tmp = File(dst.path + ".tmp")
             c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
             if (!tmp.renameTo(dst)) { dst.delete(); tmp.renameTo(dst) }
@@ -149,6 +195,8 @@ object Server {
         c.readTimeout = 30_000
         c.instanceFollowRedirects = true
         c.setRequestProperty("User-Agent", "Pro-TV/${BuildConfig.VERSION_NAME}")
+        // ключ устройства — только нашему серверу, никому больше
+        if (url.startsWith(BuildConfig.SERVER_URL)) token?.let { c.setRequestProperty("X-Device-Token", it) }
         return c
     }
 
