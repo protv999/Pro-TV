@@ -111,7 +111,7 @@ async function register(req, env) {
  * Возвращает [dev, null] или [null, ответ-ошибку]. Устройство без ключа (старая версия) пускаем,
  * если не включён строгий режим.
  */
-async function device(req, env, id) {
+async function device(req, env, id, canTakeKey = false) {
   if (!ID_RE.test(id)) return [null, json({ error: "bad id" }, 400)];
   const dev = await getDevice(env, id);
   if (!dev) return [null, json({ error: "unknown device" }, 404)];
@@ -125,7 +125,9 @@ async function device(req, env, id) {
       if (now - (dev.keyfail || 0) > 600000) await env.SQL.prepare("UPDATE devices SET keyfail = ? WHERE id = ?").bind(now, dev.id).run();
       return [null, json({ error: "Нужен новый ключ устройства. Владелец: админ-панель → клиент " + dev.code + " → «Выдать новый ключ».", needKey: true, code: dev.code }, 403)];
     }
-  } else if (!given && (await strictMode(env))) {
+  } else if (!given && !canTakeKey && (await strictMode(env))) {
+    // Строгий режим не пускает только старые версии. Новая версия (tk=1) без ключа —
+    // это после «Выдать новый ключ»: её пропускаем, она сейчас получит ключ.
     return [null, json({ error: "Устаревшая версия приложения. Установите новую версию «Мой ТВ»." }, 426)];
   }
   return [dev, null];
@@ -134,7 +136,7 @@ async function device(req, env, id) {
 async function state(req, url, env) {
   const q = url.searchParams;
   const id = q.get("id") || "";
-  const [dev, denied] = await device(req, env, id);
+  const [dev, denied] = await device(req, env, id, q.get("tk") === "1");
   if (denied) return denied;
 
   const now = Date.now();
