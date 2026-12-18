@@ -30,8 +30,10 @@ object PlayerPrefs {
     fun aspect(ctx: Context) = sp(ctx).getInt("aspect", 0)
     fun setAspect(ctx: Context, v: Int) = sp(ctx).edit().putInt("aspect", v).apply()
     /** При открытии приложения сразу включать последний канал во весь экран. */
-    fun autoplay(ctx: Context) = sp(ctx).getBoolean("autoplay", true)
-    fun setAutoplay(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("autoplay", v).apply()
+    // Сразу во весь экран при открытии — по желанию, по умолчанию выключено
+    // (новый ключ: раньше было включено у всех, теперь у всех по умолчанию список на последнем канале).
+    fun autoplay(ctx: Context) = sp(ctx).getBoolean("autoplay_full", false)
+    fun setAutoplay(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("autoplay_full", v).apply()
     /** Открывать приложение при включении приставки. */
     fun boot(ctx: Context) = sp(ctx).getBoolean("boot", false)
     fun setBoot(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("boot", v).apply()

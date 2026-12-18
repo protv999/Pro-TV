@@ -142,6 +142,7 @@ class MainActivity : Activity() {
         setupLists()
         tabTv.setOnClickListener { showPage(settings = false) }
         tabSettings.setOnClickListener { showPage(settings = true) }
+        setupSettingsNav()
         findViewById<View>(R.id.btn_reload).setOnClickListener { forceReload() }
         // настройки плеера: нажатие переключает значение
         findViewById<View>(R.id.set_decoder).setOnClickListener {
@@ -475,13 +476,13 @@ class MainActivity : Activity() {
         val visible = Pin.visible(this, Playlist.channels)
         val lastSaved = visible.firstOrNull { it.url == Playlist.lastUrl }
         val last = lastSaved ?: visible.firstOrNull()
-        selectGroup(1, focusChannel = last)
+        selectGroup(startGroup(last), focusChannel = last)
         showPage(settings = false)
         channelsView.requestFocus()
         Epg.recount()
         Epg.ensure(this, ownEpg())
         updateSettings()
-        // сразу во весь экран — последний канал (если он не закрыт PIN-кодом)
+        // по желанию (галочка в настройках) — сразу во весь экран последний канал (если он не закрыт PIN-кодом)
         if (autostart && lastSaved != null && PlayerPrefs.autoplay(this)) {
             val idx = shown.indexOfFirst { it.url == lastSaved.url }
             if (idx >= 0) { previewChannel = lastSaved; openFullscreen(idx); return }
@@ -489,13 +490,101 @@ class MainActivity : Activity() {
         last?.let { playPreview(it) }
     }
 
+    /** Ключ группы, чтобы при следующем запуске открыть ту же группу. */
+    private fun groupKey(g: Group): String? = when (g) {
+        is Group.Named -> "n:" + g.title
+        is Group.All -> "all"
+        is Group.Fav -> "fav"
+        is Group.Search -> null
+    }
+
+    private fun rememberGroup() {
+        val key = groups.getOrNull(currentGroup)?.let { groupKey(it) } ?: return
+        getSharedPreferences("pro_tv", Context.MODE_PRIVATE).edit().putString("last_group", key).apply()
+    }
+
+    /** При запуске — группа, где смотрели последний канал; если его там уже нет — его собственная группа, иначе «Все каналы». */
+    private fun startGroup(last: Channel?): Int {
+        val key = getSharedPreferences("pro_tv", Context.MODE_PRIVATE).getString("last_group", null)
+        val saved = groups.indexOfFirst { groupKey(it) == key }
+        if (saved >= 0 && (last == null || channelsOf(groups[saved]).any { it.url == last.url })) return saved
+        if (last != null) {
+            val own = groups.indexOfFirst { it is Group.Named && it.title == last.group && !Pin.isLocked(this, it.title) }
+            if (own >= 0) return own
+        }
+        return 1 // «Все каналы»
+    }
+
     private fun showPage(settings: Boolean) {
+        val opening = settings && pageSettings.visibility != View.VISIBLE
         pageTv.visibility = if (settings) View.GONE else View.VISIBLE
         pageSettings.visibility = if (settings) View.VISIBLE else View.GONE
         hintBar.visibility = if (settings) View.INVISIBLE else View.VISIBLE
         tabTv.isSelected = !settings
         tabSettings.isSelected = settings
-        if (settings) findViewById<View>(R.id.btn_reload).requestFocus()
+        if (opening) {
+            // настройки всегда открываются с раздела «Общие»; колонка разделов мягко выезжает
+            curSection = -1
+            showSection(0)
+            setCats[0].requestFocus()
+            val side = findViewById<View>(R.id.set_cats)
+            side.alpha = 0f; side.translationX = -dp(24)
+            side.animate().alpha(1f).translationX(0f).setDuration(320).setInterpolator(ease).start()
+        }
+    }
+
+    // ---------- настройки по разделам ----------
+    // Слева разделы: ▲▼ — выбрать (справа сразу показываются его пункты), ▶ или OK — к пунктам,
+    // ◀ или «Назад» с пунктов — обратно к разделам.
+
+    private val setCats by lazy { listOf(R.id.cat_general, R.id.cat_player, R.id.cat_start, R.id.cat_parental, R.id.cat_about).map { findViewById<View>(it) } }
+    private val setSections by lazy { listOf(R.id.sec_general, R.id.sec_player, R.id.sec_start, R.id.sec_parental, R.id.sec_about).map { findViewById<View>(it) } }
+    private val setRows by lazy {
+        listOf(
+            listOf(R.id.btn_reload),
+            listOf(R.id.set_decoder, R.id.set_buffer, R.id.set_afr),
+            listOf(R.id.set_autoplay, R.id.set_boot),
+            listOf(R.id.set_pin, R.id.set_locked),
+            emptyList(),
+        ).map { ids -> ids.map { findViewById<View>(it) } }
+    }
+    private var curSection = -1
+
+    private fun setupSettingsNav() {
+        setCats.forEachIndexed { i, cat ->
+            cat.setOnFocusChangeListener { _, has -> if (has) showSection(i) }
+            cat.setOnClickListener { showSection(i); setRows[i].firstOrNull()?.requestFocus() }
+            cat.setOnKeyListener { _, key, e ->
+                if (key == KeyEvent.KEYCODE_DPAD_RIGHT && e.action == KeyEvent.ACTION_DOWN) { setRows[i].firstOrNull()?.requestFocus(); true } else false
+            }
+            // с пунктов раздела влево — всегда к своему разделу (а не к соседнему)
+            setRows[i].forEach { it.nextFocusLeftId = cat.id }
+        }
+        // последний раздел вниз — никуда; первый вверх — на вкладки
+        setCats.last().nextFocusDownId = setCats.last().id
+        setCats.first().nextFocusUpId = R.id.tab_settings
+    }
+
+    private fun showSection(i: Int) {
+        if (i == curSection) return
+        val old = setSections.getOrNull(curSection)
+        curSection = i
+        setCats.forEachIndexed { k, v -> v.isActivated = k == i }
+        old?.animate()?.cancel()
+        old?.visibility = View.GONE
+        val sec = setSections[i]
+        sec.scrollTo(0, 0)
+        sec.visibility = View.VISIBLE
+        sec.alpha = 0f
+        sec.translationX = dp(28)
+        sec.animate().alpha(1f).translationX(0f).setDuration(300).setInterpolator(ease).start()
+    }
+
+    /** «Назад» в настройках: с пункта — к его разделу; с раздела — к каналам. */
+    private fun settingsBack(): Boolean {
+        val rows = setRows.getOrNull(curSection) ?: return false
+        if (rows.any { it.hasFocus() }) { setCats[curSection].requestFocus(); return true }
+        return false
     }
 
     private fun updateSettings() {
@@ -650,18 +739,13 @@ class MainActivity : Activity() {
                 return v
             }
         }
-        groupsView.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                if (groups[pos] !is Group.Search && pos != currentGroup) selectGroup(pos)
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
+        // Листание групп каналы за панелью не меняет — группа открывается только по OK (с анимацией)
         groupsView.setOnItemClickListener { _, _, pos, _ ->
             val g = groups[pos]
             when {
                 g is Group.Search -> askSearch()
                 g is Group.Named && Pin.isLocked(this, g.title) -> Pin.ask(this) { refreshLists(); selectGroup(pos); closeGroups(animateList = true) }
-                else -> { if (pos != currentGroup) selectGroup(pos); closeGroups(animateList = true) }
+                else -> { val changed = pos != currentGroup; if (changed) selectGroup(pos); closeGroups(animateList = changed) }
             }
         }
 
@@ -756,7 +840,7 @@ class MainActivity : Activity() {
             if (key == KeyEvent.KEYCODE_DPAD_LEFT && e.action == KeyEvent.ACTION_DOWN) { openGroups(); true } else false
         }
         groupsView.setOnKeyListener { _, key, e ->
-            if (key == KeyEvent.KEYCODE_DPAD_RIGHT && e.action == KeyEvent.ACTION_DOWN) { closeGroups(animateList = true); true } else false
+            if (key == KeyEvent.KEYCODE_DPAD_RIGHT && e.action == KeyEvent.ACTION_DOWN) { closeGroups(); true } else false
         }
         // фокус ушёл из панели (например, вверх на вкладки) — прячем её
         groupsView.setOnFocusChangeListener { _, has -> if (!has && groupsOpen) groupsView.post { if (!groupsView.hasFocus()) closeGroups(focusChannels = false) } }
@@ -816,6 +900,7 @@ class MainActivity : Activity() {
         val same = previewChannel?.url == ch.url && p.playbackState != Player.STATE_IDLE
         previewChannel = ch
         Playlist.saveLast(this, ch)
+        rememberGroup()
         nowName.text = "${ch.number}. ${ch.name}"
         nowGroup.text = ch.group
         // тот же поток уже играет (например, плейлист обновился) — только обновляем подписи
@@ -840,6 +925,7 @@ class MainActivity : Activity() {
         PlayerActivity.list = shown
         previewChannel = shown[pos]
         Playlist.saveLast(this, shown[pos])
+        rememberGroup()
         // Сразу освобождаем плеер окошка: иначе на миг работают два плеера сразу,
         // а два UHD-потока приставка не тянет (фризы, вылеты).
         releasePreview()
@@ -887,7 +973,10 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (tv.visibility == View.VISIBLE) {
-            if (pageSettings.visibility == View.VISIBLE) { showPage(settings = false); channelsView.requestFocus(); return }
+            if (pageSettings.visibility == View.VISIBLE) {
+                if (settingsBack()) return
+                showPage(settings = false); channelsView.requestFocus(); return
+            }
             if (groupsOpen) { closeGroups(); return }
         }
         val now = System.currentTimeMillis()
