@@ -93,6 +93,13 @@
     <string name="set_player_hint">Если каналы зависают или нет картинки/звука — попробуйте другой декодер. Если часто подгружается — увеличьте буфер. Подстройка частоты убирает рывки при движении на телевизорах, которые это умеют.</string>
     <string name="ok">OK</string>
     <string name="pin_enter">Введите PIN-код</string>
+    <string name="pin_sub_enter">Наберите 4 цифры кнопками пульта или на экране</string>
+    <string name="pin_sub_new">Он понадобится, чтобы открыть закрытые группы</string>
+    <string name="pin_sub_repeat">Введите тот же PIN-код ещё раз</string>
+    <string name="pin_menu_title">PIN-код</string>
+    <string name="pin_menu_sub">Что сделать с PIN-кодом?</string>
+    <string name="pick_locked_sub">Отмеченные группы скрыты, пока не введён PIN-код</string>
+    <string name="btn_save">Сохранить</string>
     <string name="pin_wrong">Неверный PIN-код</string>
     <string name="pin_new">Новый PIN-код (4 цифры)</string>
     <string name="pin_repeat">Повторите PIN-код</string>

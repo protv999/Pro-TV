@@ -252,7 +252,7 @@
             android:textColor="@color/muted"
             android:textSize="12sp" />
 
-        <ListView
+        <com.mytv.player.TvListView
             android:id="@+id/chlist_view"
             style="@style/TvList"
             android:clipToPadding="false"
@@ -295,7 +295,7 @@
             android:textColor="@color/muted"
             android:textSize="13sp" />
 
-        <ListView
+        <com.mytv.player.TvListView
             android:id="@+id/guide_list"
             style="@style/TvList"
             android:paddingHorizontal="8dp"

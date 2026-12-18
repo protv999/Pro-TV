@@ -1,13 +1,6 @@
 package com.mytv.player
 
-import android.app.AlertDialog
 import android.content.Context
-import android.text.InputFilter
-import android.text.InputType
-import android.view.Gravity
-import android.view.WindowManager
-import android.widget.EditText
-import android.widget.Toast
 import java.security.MessageDigest
 
 /**
@@ -57,31 +50,8 @@ object Pin {
 
     /** Спросить PIN; при верном — открыть группы и вызвать [onOk]. */
     fun ask(ctx: Context, title: Int = R.string.pin_enter, onOk: () -> Unit) {
-        val input = pinField(ctx)
-        val dlg = AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(title)
-            .setView(input)
-            .setPositiveButton(R.string.ok, null)
-            .setNegativeButton(R.string.cancel, null)
-            .create()
-        fun submit() {
-            if (check(ctx, input.text.toString())) { unlocked = true; dlg.dismiss(); onOk() }
-            else { input.setText(""); Toast.makeText(ctx, R.string.pin_wrong, Toast.LENGTH_SHORT).show() }
+        Dialogs.pin(ctx, ctx.getString(title), ctx.getString(R.string.pin_sub_enter)) { pin ->
+            if (check(ctx, pin)) { unlocked = true; onOk(); null } else ctx.getString(R.string.pin_wrong)
         }
-        input.setOnEditorActionListener { _, _, _ -> submit(); true }
-        dlg.setOnShowListener { dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() } }
-        dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        dlg.show()
-        input.requestFocus()
-    }
-
-    /** Поле для 4 цифр PIN (цифры можно набирать и кнопками пульта). */
-    fun pinField(ctx: Context) = EditText(ctx).apply {
-        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        filters = arrayOf(InputFilter.LengthFilter(4))
-        gravity = Gravity.CENTER
-        textSize = 28f
-        letterSpacing = 0.5f
-        setSingleLine()
     }
 }

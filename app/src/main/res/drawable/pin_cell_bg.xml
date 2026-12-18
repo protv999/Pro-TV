@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ячейка PIN-кода: пустая — тёмная; следующая к вводу (activated) — синяя рамка -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" android:enterFadeDuration="120" android:exitFadeDuration="120">
+    <item android:state_activated="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#1A3D7BFF" />
+            <stroke android:width="2dp" android:color="@color/accent" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#14FFFFFF" />
+            <stroke android:width="1dp" android:color="#26FFFFFF" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+</selector>

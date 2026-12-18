@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Окно PIN-кода: значок замка, заголовок, 4 ячейки с точками и экранная клавиатура
+     (цифры можно набирать и кнопками пульта) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="460dp"
+    android:layout_height="wrap_content"
+    android:background="@drawable/dialog_bg"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingStart="32dp"
+    android:paddingTop="22dp"
+    android:paddingEnd="32dp"
+    android:paddingBottom="20dp">
+
+    <ImageView
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:background="@drawable/pin_icon_bg"
+        android:importantForAccessibility="no"
+        android:padding="11dp"
+        android:src="@drawable/ic_lock"
+        android:tint="#FFFFFF" />
+
+    <TextView
+        android:id="@+id/pin_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center"
+        android:textColor="@color/text"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/pin_sub"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:textColor="@color/muted"
+        android:textSize="15sp" />
+
+    <LinearLayout
+        android:id="@+id/pin_cells"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/pin_c0" style="@style/PinCell" />
+        <TextView android:id="@+id/pin_c1" style="@style/PinCell" />
+        <TextView android:id="@+id/pin_c2" style="@style/PinCell" />
+        <TextView android:id="@+id/pin_c3" style="@style/PinCell" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/pin_err"
+        android:layout_width="wrap_content"
+        android:layout_height="22dp"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:textColor="@color/accent2"
+        android:textSize="14sp" />
+
+    <!-- Клавиатура 3×4 -->
+    <GridLayout
+        android:id="@+id/pin_keys"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:columnCount="3">
+
+        <Button style="@style/PinKey" android:text="1" />
+        <Button style="@style/PinKey" android:text="2" />
+        <Button style="@style/PinKey" android:text="3" />
+        <Button style="@style/PinKey" android:text="4" />
+        <Button style="@style/PinKey" android:text="5" />
+        <Button style="@style/PinKey" android:text="6" />
+        <Button style="@style/PinKey" android:text="7" />
+        <Button style="@style/PinKey" android:text="8" />
+        <Button style="@style/PinKey" android:text="9" />
+        <Button android:id="@+id/pin_cancel" style="@style/PinKey" android:text="@string/cancel" android:textSize="15sp" />
+        <Button style="@style/PinKey" android:text="0" />
+        <Button android:id="@+id/pin_del" style="@style/PinKey" android:text="⌫" />
+    </GridLayout>
+</LinearLayout>

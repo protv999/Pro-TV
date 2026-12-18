@@ -256,41 +256,30 @@ class MainActivity : Activity() {
     private fun pinSettings() {
         if (!Pin.isSet(this)) { newPin(); return }
         Pin.ask(this) {
-            AlertDialog.Builder(this)
-                .setItems(arrayOf(getString(R.string.pin_change), getString(R.string.pin_remove))) { _, w ->
-                    if (w == 0) newPin()
-                    else { Pin.setPin(this, null); toast(getString(R.string.pin_removed)); updatePlayerSettings(); refreshLists() }
-                }
-                .show()
+            Dialogs.choice(this, getString(R.string.pin_menu_title), getString(R.string.pin_menu_sub),
+                listOf(getString(R.string.pin_change), getString(R.string.pin_remove))) { w ->
+                if (w == 0) newPin()
+                else { Pin.setPin(this, null); toast(getString(R.string.pin_removed)); updatePlayerSettings(); refreshLists() }
+            }
         }
     }
 
-    /** Задать новый PIN: ввести дважды. */
+    /** Задать новый PIN: ввести дважды (при несовпадении — просим повторить ещё раз, не начиная сначала). */
     private fun newPin() {
-        fun step(title: Int, onPin: (String) -> Unit) {
-            val input = Pin.pinField(this)
-            val dlg = AlertDialog.Builder(this).setTitle(title).setView(input)
-                .setPositiveButton(R.string.ok, null).setNegativeButton(R.string.cancel, null).create()
-            fun submit() {
-                val p = input.text.toString()
-                if (p.length != 4) { toast(getString(R.string.pin_short)); return }
-                dlg.dismiss(); onPin(p)
+        Dialogs.pin(this, getString(R.string.pin_new), getString(R.string.pin_sub_new)) { first ->
+            window.decorView.post {
+                Dialogs.pin(this, getString(R.string.pin_repeat), getString(R.string.pin_sub_repeat)) { second ->
+                    if (first != second) return@pin getString(R.string.pin_mismatch)
+                    val groups = Pin.lockedGroups(this)
+                    Pin.setPin(this, first)
+                    Pin.setLockedGroups(this, groups)
+                    toast(getString(R.string.pin_saved))
+                    updatePlayerSettings()
+                    if (groups.isEmpty()) window.decorView.post { chooseLockedGroups(askPin = false) } else refreshLists()
+                    null
+                }
             }
-            input.setOnEditorActionListener { _, _, _ -> submit(); true }
-            dlg.setOnShowListener { dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() } }
-            dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-            dlg.show()
-        }
-        step(R.string.pin_new) { first ->
-            step(R.string.pin_repeat) { second ->
-                if (first != second) { toast(getString(R.string.pin_mismatch)); return@step }
-                val groups = Pin.lockedGroups(this)
-                Pin.setPin(this, first)
-                Pin.setLockedGroups(this, groups)
-                toast(getString(R.string.pin_saved))
-                updatePlayerSettings()
-                if (groups.isEmpty()) chooseLockedGroups(askPin = false) else refreshLists()
-            }
+            null
         }
     }
 
@@ -300,18 +289,12 @@ class MainActivity : Activity() {
         if (askPin && !Pin.unlocked) { Pin.ask(this) { chooseLockedGroups(askPin = false) }; return }
         val names = Playlist.channels.map { it.group }.distinct()
         val locked = Pin.lockedGroups(this).toMutableSet()
-        val checked = BooleanArray(names.size) { names[it] in locked }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.pick_locked)
-            .setMultiChoiceItems(names.toTypedArray(), checked) { _, w, on -> if (on) locked += names[w] else locked -= names[w] }
-            .setPositiveButton(R.string.ok) { _, _ ->
-                Pin.setLockedGroups(this, locked)
-                Pin.lock()
-                updatePlayerSettings()
-                refreshLists()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        Dialogs.multi(this, getString(R.string.pick_locked), getString(R.string.pick_locked_sub), names, locked) { chosen ->
+            Pin.setLockedGroups(this, chosen)
+            Pin.lock()
+            updatePlayerSettings()
+            refreshLists()
+        }
     }
 
     /** Замок открыли или закрыли — перестроить списки (и уйти с закрытого канала). */

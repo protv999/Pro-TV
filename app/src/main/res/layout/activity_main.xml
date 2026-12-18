@@ -184,7 +184,7 @@
                             android:textSize="16sp" />
                     </LinearLayout>
 
-                    <ListView
+                    <com.mytv.player.TvListView
                         android:id="@+id/channels"
                         style="@style/TvList"
                         android:layout_marginTop="6dp"
@@ -219,7 +219,7 @@
                         android:id="@+id/groups_title"
                         style="@style/ColumnTitle" />
 
-                    <ListView
+                    <com.mytv.player.TvListView
                         android:id="@+id/groups"
                         style="@style/TvList" />
                 </LinearLayout>

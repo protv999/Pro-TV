@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Пункт в окне выбора: плашка как в настройках; отмеченный — со значком замка справа -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/DialogRow"
+    android:clickable="true"
+    android:drawablePadding="12dp"
+    android:drawableTint="@color/accent2"
+    android:ellipsize="end"
+    android:maxLines="1" />
