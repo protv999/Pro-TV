@@ -232,7 +232,7 @@
                 android:layout_weight="1.15"
                 android:orientation="vertical">
 
-                <!-- Окно предпросмотра: видео обрезано по скруглённым углам, тонкая рамка рисуется поверх -->
+                <!-- Окно предпросмотра: видео выводится напрямую (SurfaceView), углы скругляет CornerMask, тонкая рамка рисуется поверх -->
                 <FrameLayout
                     android:id="@+id/preview_frame"
                     android:layout_width="match_parent"
@@ -250,9 +250,14 @@
                             android:layout_height="match_parent"
                             android:focusable="false"
                             app:show_buffering="when_playing"
-                            app:surface_type="texture_view"
+                            app:surface_type="surface_view"
                             app:use_controller="false" />
                     </com.mytv.player.AspectFrame>
+
+                    <!-- скруглённые углы поверх видео (см. CornerMask) -->
+                    <com.mytv.player.CornerMask
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
                 </FrameLayout>
 
                 <TextView
