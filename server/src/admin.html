@@ -102,6 +102,16 @@
   tbody tr.click:hover td { background:rgba(51,140,237,.05); }
   td.code { font-family:ui-monospace,Consolas,monospace; font-size:16px; font-weight:700; letter-spacing:.1em; white-space:nowrap; }
   td .sub { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+  /* Откуда клиент: мини-флаг страны, название, IP */
+  .geo { display:inline-flex; align-items:center; gap:8px; white-space:nowrap; }
+  .flag { width:22px; height:16px; border-radius:3px; object-fit:cover; flex:none;
+          box-shadow:0 0 0 1px rgba(255,255,255,.14), 0 1px 3px rgba(0,0,0,.35); background:var(--panel2); }
+  .flag.big { width:30px; height:22px; border-radius:4px; }
+  .flag.cc { display:inline-flex; align-items:center; justify-content:center; font-size:9px; font-weight:700; letter-spacing:.04em; color:var(--muted); }
+  .flag.big.cc { font-size:11px; }
+  .ip { font-family:ui-monospace,Consolas,monospace; font-size:12px; color:var(--muted); }
+  .geo .ip { display:block; margin-top:1px; }
+  .ip-copy { cursor:pointer; border-bottom:1px dashed transparent; } .ip-copy:hover { border-bottom-color:var(--muted); }
   .note { max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .actions { display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; }
   .empty { padding:26px 10px; text-align:center; color:var(--muted); }
@@ -303,7 +313,7 @@
             <select id="sort"><option value="created">Новые сначала</option><option value="seen">Недавно в сети</option><option value="code">По коду</option><option value="channels">Больше каналов</option></select>
           </div>
         </div>
-        <div class="table-wrap"><table><thead><tr><th>Код</th><th>Примечание</th><th>Статус</th><th>Плейлист</th><th>Приложение</th><th>Появился</th><th></th></tr></thead><tbody id="clients"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Код</th><th>Примечание</th><th>Статус</th><th>Плейлист</th><th>Откуда</th><th>Приложение</th><th>Появился</th><th></th></tr></thead><tbody id="clients"></tbody></table></div>
       </div>
     </section>
 
@@ -371,6 +381,26 @@ const fmtN = (n) => Number(n || 0).toLocaleString("ru-RU");
 const CH = ["канал", "канала", "каналов"], GR = ["группа", "группы", "групп"], CL = ["клиент", "клиента", "клиентов"];
 const chs = (n) => fmtN(n) + " " + plural(n, CH);
 const grs = (n) => fmtN(n) + " " + plural(n, GR);
+// ---- страна и флаг ----
+const REGION = (() => { try { return new Intl.DisplayNames(["ru"], { type: "region" }); } catch { return null; } })();
+function countryName(cc) {
+  if (!cc || cc === "XX" || cc === "ZZ" || cc === "T1") return cc === "T1" ? "Сеть Tor" : "";
+  try { return (REGION && REGION.of(cc)) || cc; } catch { return cc; }
+}
+// Мини-флаг картинкой с flagcdn.com (в Windows флаги-эмодзи не рисуются).
+function flag(cc, big) {
+  if (!/^[A-Z]{2}$/.test(cc || "") || cc === "XX" || cc === "ZZ" || cc === "T1") return "";
+  const lc = cc.toLowerCase(), cls = "flag" + (big ? " big" : "");
+  // не загрузилась картинка — аккуратная плашка с кодом страны вместо «битой» иконки
+  const fallback = "this.outerHTML='<span class=&quot;" + cls + " cc&quot;>" + cc + "</span>'";
+  return '<img class="' + cls + '" src="https://flagcdn.com/w40/' + lc + '.png" srcset="https://flagcdn.com/w80/' + lc + '.png 2x" alt="' + cc +
+    '" title="' + esc(countryName(cc)) + '" loading="lazy" referrerpolicy="no-referrer" onerror="' + fallback + '">';
+}
+function geoCell(c) {
+  if (!c.ip && !c.country) return '<span class="muted">—</span>';
+  return '<span class="geo">' + flag(c.country) + "<span>" + esc(countryName(c.country) || "—") +
+    '<span class="ip">' + esc(c.ip || "") + "</span></span></span>";
+}
 function ago(t) {
   if (!t) return "—";
   const s = Math.max(0, (now() - t) / 1000);
@@ -784,10 +814,10 @@ function renderClients() {
     .sort((a, b) => sort === "code" ? a.code.localeCompare(b.code) : (b[sort] || 0) - (a[sort] || 0));
   $("clients").innerHTML = list.length ? list.map((c) =>
     '<tr class="click" data-open="' + c.code + '"><td class="code">' + c.code + '</td><td class="note" title="' + esc(c.note) + '">' + esc(c.note || "—") +
-    "</td><td>" + statusBadge(c) + "</td><td>" + playlistCell(c) + "</td><td>" + (c.app ? "v" + esc(c.app) : "—") + '<span class="sub">' + esc(c.model || "") +
+    "</td><td>" + statusBadge(c) + "</td><td>" + playlistCell(c) + "</td><td>" + geoCell(c) + "</td><td>" + (c.app ? "v" + esc(c.app) : "—") + '<span class="sub">' + esc(c.model || "") +
     "</span></td><td>" + ago(c.created) + '</td><td><div class="actions"><button class="btn ghost sm" data-open="' + c.code + '">Подробнее</button>' +
     '<button class="btn danger sm" data-del="' + c.code + '">Удалить</button></div></td></tr>').join("")
-    : '<tr><td colspan="7" class="empty">' + (clients.length ? "Ничего не найдено" : "Пока нет клиентов. Установите приложение на телевизор — появится код.") + "</td></tr>";
+    : '<tr><td colspan="8" class="empty">' + (clients.length ? "Ничего не найдено" : "Пока нет клиентов. Установите приложение на телевизор — появится код.") + "</td></tr>";
 }
 
 // ====================== КАРТОЧКА КЛИЕНТА ======================
@@ -823,6 +853,11 @@ async function openClient(code) {
       "<dt>Устройство появилось</dt><dd>" + dt(c.created) + "</dd>" +
       "<dt>Приложение</dt><dd>" + (c.app ? "версия " + esc(c.app) : '<span class="muted">старая версия (до 0.3)</span>') + "</dd>" +
       "<dt>Модель</dt><dd>" + esc(c.model || "—") + "</dd>" +
+      "<dt>Откуда</dt><dd>" + (c.ip || c.country
+        ? '<span class="geo">' + flag(c.country, true) + "<span>" + esc([countryName(c.country), c.city].filter(Boolean).join(", ") || "—") + "</span></span>" +
+          '<div class="muted" style="font-size:12px; margin-top:6px">IP: <span class="ip-copy" style="font-family:ui-monospace,Consolas,monospace; color:var(--text)" id="d-ip" title="Нажмите, чтобы скопировать">' + esc(c.ip || "—") + "</span>" +
+          " · по последнему входу; через VPN покажется страна VPN</div>"
+        : '<span class="muted">ещё неизвестно — появится, когда приложение выйдет на связь</span>') + "</dd>" +
       "<dt>Защита</dt><dd>" + (needsKey(c)
         ? '<span class="badge wait">Просит новый ключ</span> <button class="btn sm" id="d-resetkey">Выдать новый ключ</button>' +
           '<span class="sub">Устройство пришло без своего ключа ' + ago(c.keyfail) + " — обычно приложение переустановили. Если это ваш клиент — выдайте ключ.</span>"
@@ -846,6 +881,7 @@ async function openClient(code) {
     try { await api("/api/admin/note", { body: { code: c.code, note: $("d-note").value.trim() } }); result($("d-note-res"), "ok", "Сохранено"); refreshListsQuietly(); }
     catch (e) { result($("d-note-res"), "err", e.message); }
   };
+  if ($("d-ip") && c.ip) $("d-ip").onclick = () => navigator.clipboard.writeText(c.ip).then(() => { $("d-ip").title = "Скопировано"; $("d-ip").style.color = "var(--ok, #4ade80)"; });
   if ($("d-copy")) $("d-copy").onclick = () => navigator.clipboard.writeText(c.url).then(() => { $("d-copy").textContent = "Скопировано"; });
   if ($("d-dl")) $("d-dl").onclick = downloadFile;
   if ($("d-move")) $("d-move").onclick = moveClient;

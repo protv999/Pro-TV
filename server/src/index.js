@@ -151,11 +151,15 @@ async function state(req, url, env) {
   const ch = w ? (q.get("ch") || "").slice(0, 120) : "";
   const app = (q.get("v") || "").slice(0, 20);
   const model = (q.get("m") || "").slice(0, 60);
-  // записываем не чаще раза в 4 минуты, но сразу — если начал/перестал смотреть или сменил канал
+  // откуда зашло устройство — для админ-панели (Cloudflare сам определяет страну и город по IP)
+  const ip = (req.headers.get("CF-Connecting-IP") || "").slice(0, 45);
+  const country = String(req.cf?.country || "").slice(0, 2).toUpperCase();
+  const city = String(req.cf?.city || "").slice(0, 60);
+  // записываем не чаще раза в 4 минуты, но сразу — если начал/перестал смотреть, сменил канал или сеть
   if (now - dev.seen > 4 * MIN || w !== dev.watching || ch !== dev.channel ||
-      (app && app !== dev.app) || (model && model !== dev.model)) {
-    await env.SQL.prepare("UPDATE devices SET seen=?, watching=?, channel=?, app=?, model=? WHERE id=?")
-      .bind(now, w, ch, app || dev.app, model || dev.model, id).run();
+      (app && app !== dev.app) || (model && model !== dev.model) || (ip && ip !== dev.ip)) {
+    await env.SQL.prepare("UPDATE devices SET seen=?, watching=?, channel=?, app=?, model=?, ip=?, country=?, city=? WHERE id=?")
+      .bind(now, w, ch, app || dev.app, model || dev.model, ip || dev.ip, ip ? country : dev.country, ip ? city : dev.city, id).run();
   }
   const ready = dev.kind !== "";
   // Новым версиям (с ключом) ссылку поставщика не показываем вовсе — плейлист отдаёт сам сервер.
@@ -258,7 +262,7 @@ async function checkAdmin(req, env) {
 const CLIENT_COLS = `code, note, kind, url, file_name AS fileName, channels, json_array_length(group_list) AS groups,
   epg, epg_auto AS epgAuto, archive,
   json_array_length(hidden) AS hiddenGroups, created, assigned, updated, seen, watching, channel, app, model,
-  token != '' AS secured, keyfail`;
+  token != '' AS secured, keyfail, ip, country, city`;
 
 const ADMIN = {
   async "GET overview"(req, env) {
