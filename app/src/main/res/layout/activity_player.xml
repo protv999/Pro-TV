@@ -146,6 +146,12 @@
             android:orientation="horizontal">
 
             <Button
+                android:id="@+id/btn_channels"
+                style="@style/OsdButton"
+                android:drawableStart="@drawable/ic_list"
+                android:text="@string/osd_channels" />
+
+            <Button
                 android:id="@+id/btn_back"
                 style="@style/OsdButton"
                 android:drawableStart="@drawable/ic_rewind"
@@ -210,6 +216,54 @@
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- ===== Список каналов поверх видео (слева) ===== -->
+    <LinearLayout
+        android:id="@+id/chlist"
+        android:layout_width="500dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="@drawable/list_panel_bg"
+        android:orientation="vertical"
+        android:paddingTop="24dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/chlist_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:drawablePadding="10dp"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:paddingHorizontal="24dp"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/chlist_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:paddingHorizontal="24dp"
+            android:paddingBottom="10dp"
+            android:text="@string/list_hint"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
+
+        <ListView
+            android:id="@+id/chlist_view"
+            style="@style/TvList"
+            android:clipToPadding="false"
+            android:paddingHorizontal="10dp"
+            android:paddingBottom="16dp" />
+    </LinearLayout>
+
+    <!-- Номер канала, набираемый цифрами пульта -->
+    <TextView
+        android:id="@+id/digits"
+        style="@style/DigitsBadge" />
 
     <!-- ===== Телепрограмма канала (справа) ===== -->
     <LinearLayout

@@ -83,6 +83,10 @@ class MainActivity : Activity() {
     private var searchText = ""
     private var favs: Set<String> = emptySet()
 
+    /** Состояние замка PIN, с которым строили списки (если поменялось — перестроить). */
+    private var lockSeen = false
+    private lateinit var digits: DigitInput
+
     private var checking = false
     private var lastState: Server.State? = null
     private var backAt = 0L
@@ -138,18 +142,35 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.set_afr).setOnClickListener {
             PlayerPrefs.setAfr(this, !PlayerPrefs.afr(this)); updatePlayerSettings()
         }
+        findViewById<View>(R.id.set_autoplay).setOnClickListener {
+            PlayerPrefs.setAutoplay(this, !PlayerPrefs.autoplay(this)); updatePlayerSettings()
+        }
+        findViewById<View>(R.id.set_boot).setOnClickListener {
+            PlayerPrefs.setBoot(this, !PlayerPrefs.boot(this)); updatePlayerSettings()
+        }
+        findViewById<View>(R.id.set_pin).setOnClickListener { pinSettings() }
+        findViewById<View>(R.id.set_locked).setOnClickListener { chooseLockedGroups() }
         updatePlayerSettings()
         findViewById<TextView>(R.id.set_version).text = BuildConfig.VERSION_NAME
+        digits = DigitInput(findViewById(R.id.digits)) { onNumber(it) }
 
         Playlist.lastUrl = Playlist.readLast(this)
-        if (Playlist.loadFromDisk(this)) showTv() else showActivation()
+        Playlist.prevUrl = Playlist.readPrev(this)
+        if (Playlist.loadFromDisk(this)) showTv(autostart = savedInstanceState == null) else showActivation()
     }
+
+    /** Уже открываем полноэкранный просмотр — окошко не запускаем (два плеера сразу тяжело для UHD). */
+    private var fullscreenPending = false
 
     override fun onStart() {
         super.onStart()
+        if (fullscreenPending) { Epg.onUpdate = epgListener; return }
         onStartPlayer()
         if (tv.visibility == View.VISIBLE) {
-            val ch = Playlist.channels.firstOrNull { it.url == Playlist.lastUrl } ?: previewChannel
+            if (lockSeen != Pin.unlocked) refreshLists()
+            val ch = Pin.visible(this, Playlist.channels).firstOrNull { it.url == Playlist.lastUrl }
+                ?: previewChannel?.takeIf { !Pin.isLocked(this, it.group) }
+                ?: Pin.visible(this, Playlist.channels).firstOrNull()
             previewChannel = null
             ch?.let { playPreview(it) }
         }
@@ -191,6 +212,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        fullscreenPending = false
         main.removeCallbacksAndMessages(null)
         if (Epg.onUpdate === epgListener) Epg.onUpdate = null
         releasePreview()
@@ -206,6 +228,106 @@ class MainActivity : Activity() {
             else -> R.string.set_buffer_normal
         })
         findViewById<TextView>(R.id.set_afr).setText(if (PlayerPrefs.afr(this)) R.string.set_afr_on else R.string.set_afr_off)
+        findViewById<TextView>(R.id.set_autoplay).setText(if (PlayerPrefs.autoplay(this)) R.string.set_autoplay_on else R.string.set_autoplay_off)
+        findViewById<TextView>(R.id.set_boot).setText(if (PlayerPrefs.boot(this)) R.string.set_boot_on else R.string.set_boot_off)
+        findViewById<TextView>(R.id.set_pin).setText(if (Pin.isSet(this)) R.string.set_pin_on else R.string.set_pin_off)
+        val locked = Pin.lockedGroups(this)
+        findViewById<TextView>(R.id.set_locked).text = getString(R.string.set_locked_n, locked.size)
+    }
+
+    // ---------- родительский контроль ----------
+
+    private fun pinSettings() {
+        if (!Pin.isSet(this)) { newPin(); return }
+        Pin.ask(this) {
+            AlertDialog.Builder(this)
+                .setItems(arrayOf(getString(R.string.pin_change), getString(R.string.pin_remove))) { _, w ->
+                    if (w == 0) newPin()
+                    else { Pin.setPin(this, null); toast(getString(R.string.pin_removed)); updatePlayerSettings(); refreshLists() }
+                }
+                .show()
+        }
+    }
+
+    /** Задать новый PIN: ввести дважды. */
+    private fun newPin() {
+        fun step(title: Int, onPin: (String) -> Unit) {
+            val input = Pin.pinField(this)
+            val dlg = AlertDialog.Builder(this).setTitle(title).setView(input)
+                .setPositiveButton(R.string.ok, null).setNegativeButton(R.string.cancel, null).create()
+            fun submit() {
+                val p = input.text.toString()
+                if (p.length != 4) { toast(getString(R.string.pin_short)); return }
+                dlg.dismiss(); onPin(p)
+            }
+            input.setOnEditorActionListener { _, _, _ -> submit(); true }
+            dlg.setOnShowListener { dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() } }
+            dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            dlg.show()
+        }
+        step(R.string.pin_new) { first ->
+            step(R.string.pin_repeat) { second ->
+                if (first != second) { toast(getString(R.string.pin_mismatch)); return@step }
+                val groups = Pin.lockedGroups(this)
+                Pin.setPin(this, first)
+                Pin.setLockedGroups(this, groups)
+                toast(getString(R.string.pin_saved))
+                updatePlayerSettings()
+                if (groups.isEmpty()) chooseLockedGroups(askPin = false) else refreshLists()
+            }
+        }
+    }
+
+    /** Отметить группы, закрытые PIN-кодом. */
+    private fun chooseLockedGroups(askPin: Boolean = true) {
+        if (!Pin.isSet(this)) { toast(getString(R.string.pin_need_first)); newPin(); return }
+        if (askPin && !Pin.unlocked) { Pin.ask(this) { chooseLockedGroups(askPin = false) }; return }
+        val names = Playlist.channels.map { it.group }.distinct()
+        val locked = Pin.lockedGroups(this).toMutableSet()
+        val checked = BooleanArray(names.size) { names[it] in locked }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pick_locked)
+            .setMultiChoiceItems(names.toTypedArray(), checked) { _, w, on -> if (on) locked += names[w] else locked -= names[w] }
+            .setPositiveButton(R.string.ok) { _, _ ->
+                Pin.setLockedGroups(this, locked)
+                Pin.lock()
+                updatePlayerSettings()
+                refreshLists()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Замок открыли или закрыли — перестроить списки (и уйти с закрытого канала). */
+    private fun refreshLists() {
+        if (tv.visibility != View.VISIBLE) return
+        lockSeen = Pin.unlocked
+        val keep = currentGroup
+        buildGroups()
+        selectGroup(keep.coerceIn(0, groups.size - 1), focusChannel = previewChannel)
+        val cur = previewChannel
+        if (cur != null && Pin.isLocked(this, cur.group)) {
+            Pin.visible(this, Playlist.channels).firstOrNull()?.let { playPreview(it) } ?: run { player?.stop(); previewChannel = null }
+        }
+    }
+
+    // ---------- номер канала с пульта ----------
+
+    private fun onNumber(t: String) {
+        val all = Pin.visible(this, Playlist.channels)
+        val ch = if (t.all { it == '0' }) {
+            // «0» — предыдущий канал
+            all.firstOrNull { it.url == Playlist.prevUrl } ?: run { toast(getString(R.string.no_prev)); return }
+        } else {
+            val n = t.toInt()
+            all.firstOrNull { it.number == n } ?: run { toast(getString(R.string.no_channel_n, t)); return }
+        }
+        val g = groups.getOrNull(currentGroup)
+        if (g == null || channelsOf(g).none { it.url == ch.url }) selectGroup(1, focusChannel = ch)
+        else selectGroup(currentGroup, focusChannel = ch)
+        showPage(settings = false)
+        channelsView.requestFocus()
+        playPreview(ch)
     }
 
     /** Декодер сменился — пересоздать плеер окошка, чтобы он взял новый. */
@@ -319,20 +441,28 @@ class MainActivity : Activity() {
         Server.savedCode(this)?.let { codeView.text = it }
     }
 
-    private fun showTv() {
+    private fun showTv(autostart: Boolean = false) {
         loading.visibility = View.GONE
         activation.visibility = View.GONE
         tv.visibility = View.VISIBLE
         favs = Playlist.favorites(this)
+        lockSeen = Pin.unlocked
         buildGroups()
-        val last = Playlist.channels.firstOrNull { it.url == Playlist.lastUrl } ?: Playlist.channels.firstOrNull()
+        val visible = Pin.visible(this, Playlist.channels)
+        val lastSaved = visible.firstOrNull { it.url == Playlist.lastUrl }
+        val last = lastSaved ?: visible.firstOrNull()
         selectGroup(1, focusChannel = last)
         showPage(settings = false)
         channelsView.requestFocus()
-        last?.let { playPreview(it) }
         Epg.recount()
         Epg.ensure(this, ownEpg())
         updateSettings()
+        // сразу во весь экран — последний канал (если он не закрыт PIN-кодом)
+        if (autostart && lastSaved != null && PlayerPrefs.autoplay(this)) {
+            val idx = shown.indexOfFirst { it.url == lastSaved.url }
+            if (idx >= 0) { previewChannel = lastSaved; openFullscreen(idx); return }
+        }
+        last?.let { playPreview(it) }
     }
 
     private fun showPage(settings: Boolean) {
@@ -456,16 +586,16 @@ class MainActivity : Activity() {
     }
 
     private fun channelsOf(g: Group): List<Channel> = when (g) {
-        is Group.Search -> if (searchText.isEmpty()) emptyList() else Playlist.channels.filter { it.name.contains(searchText, ignoreCase = true) }
-        is Group.All -> Playlist.channels
-        is Group.Fav -> Playlist.channels.filter { it.url in favs }
-        is Group.Named -> Playlist.channels.filter { it.group == g.title }
+        is Group.Search -> if (searchText.isEmpty()) emptyList() else Pin.visible(this, Playlist.channels).filter { it.name.contains(searchText, ignoreCase = true) }
+        is Group.All -> Pin.visible(this, Playlist.channels)
+        is Group.Fav -> Pin.visible(this, Playlist.channels).filter { it.url in favs }
+        is Group.Named -> if (Pin.isLocked(this, g.title)) emptyList() else Playlist.channels.filter { it.group == g.title }
     }
 
     private fun countOf(g: Group): String = when (g) {
         is Group.Search -> ""
-        is Group.All -> Playlist.channels.size.toString()
-        is Group.Fav -> favs.size.toString()
+        is Group.All -> Pin.visible(this, Playlist.channels).size.toString()
+        is Group.Fav -> Pin.visible(this, Playlist.channels).count { it.url in favs }.toString()
         is Group.Named -> Playlist.channels.count { it.group == g.title }.toString()
     }
 
@@ -476,7 +606,8 @@ class MainActivity : Activity() {
         val g = groups[pos]
         shown = channelsOf(g)
         val title = if (g is Group.Search) getString(R.string.search_result, searchText) else g.title
-        channelsTitle.text = getString(R.string.channels_title, title, shown.size)
+        channelsTitle.text = if (g is Group.Named && Pin.isLocked(this, g.title)) getString(R.string.group_locked)
+            else getString(R.string.channels_title, title, shown.size)
         (channelsView.adapter as BaseAdapter).notifyDataSetChanged()
         val idx = focusChannel?.let { c -> shown.indexOfFirst { it.url == c.url } } ?: -1
         markPlaying()
@@ -504,7 +635,7 @@ class MainActivity : Activity() {
                     is Group.Search -> R.drawable.ic_search
                     is Group.All -> R.drawable.ic_apps
                     is Group.Fav -> R.drawable.ic_star
-                    is Group.Named -> R.drawable.ic_folder
+                    is Group.Named -> if (g.title in Pin.lockedGroups(this@MainActivity)) R.drawable.ic_lock else R.drawable.ic_folder
                 })
                 @Suppress("DEPRECATION") icon.setColorFilter(resources.getColor(if (g is Group.Fav) R.color.accent2 else R.color.muted))
                 return v
@@ -517,8 +648,12 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
         groupsView.setOnItemClickListener { _, _, pos, _ ->
-            if (groups[pos] is Group.Search) askSearch()
-            else { if (pos != currentGroup) selectGroup(pos); channelsView.requestFocus() }
+            val g = groups[pos]
+            when {
+                g is Group.Search -> askSearch()
+                g is Group.Named && Pin.isLocked(this, g.title) -> Pin.ask(this) { refreshLists(); selectGroup(pos); channelsView.requestFocus() }
+                else -> { if (pos != currentGroup) selectGroup(pos); channelsView.requestFocus() }
+            }
         }
 
         channelsView.adapter = object : BaseAdapter() {
@@ -534,7 +669,7 @@ class MainActivity : Activity() {
                 v.findViewById<View>(R.id.arch).visibility = if (ch.hasArchive) View.VISIBLE else View.GONE
                 val letter = v.findViewById<TextView>(R.id.logo_letter)
                 letter.text = ch.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: ""
-                Logos.load(v.findViewById<ImageView>(R.id.logo), ch.logo, letter)
+                Logos.load(v.findViewById<ImageView>(R.id.logo), Epg.logo(ch), letter)
                 return v
             }
         }
@@ -615,14 +750,18 @@ class MainActivity : Activity() {
         // Сразу освобождаем плеер окошка: иначе на миг работают два плеера сразу,
         // а два UHD-потока приставка не тянет (фризы, вылеты).
         releasePreview()
-        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_INDEX, pos))
+        fullscreenPending = true
+        // NO_USER_ACTION: это не «свернули приложение», замок PIN не закрываем
+        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_INDEX, pos)
+            .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION))
     }
 
     override fun onResume() {
         super.onResume()
         // вернулись из полноэкранного просмотра: показать канал, на котором остановились
         if (tv.visibility == View.VISIBLE) {
-            val last = Playlist.channels.firstOrNull { it.url == Playlist.lastUrl }
+            if (lockSeen != Pin.unlocked) refreshLists()
+            val last = Pin.visible(this, Playlist.channels).firstOrNull { it.url == Playlist.lastUrl }
             if (last != null) {
                 previewChannel = last
                 nowName.text = "${last.number}. ${last.name}"
@@ -638,6 +777,9 @@ class MainActivity : Activity() {
     // ---------- пульт ----------
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // цифры пульта — номер канала (кроме случаев, когда пишем в поле ввода)
+        if (tv.visibility == View.VISIBLE && currentFocus !is EditText && digits.key(keyCode)) return true
+        if (tv.visibility == View.VISIBLE && keyCode == KeyEvent.KEYCODE_LAST_CHANNEL) { onNumber("0"); return true }
         if (tv.visibility == View.VISIBLE && pageTv.visibility == View.VISIBLE && channelsView.hasFocus() &&
             (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_BOOKMARK)
         ) {
@@ -659,6 +801,17 @@ class MainActivity : Activity() {
         if (now - backAt < 2000) { super.onBackPressed(); return }
         backAt = now
         toast(getString(R.string.exit_again))
+    }
+
+    /** Свернули приложение (кнопка «Домой») — закрытые группы снова закрыты. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        Pin.lock()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) Pin.lock()
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()

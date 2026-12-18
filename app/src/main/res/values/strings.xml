@@ -27,7 +27,7 @@
     <string name="fav_removed">Убрано из избранного</string>
     <string name="empty_list">Здесь пока пусто</string>
 
-    <string name="hint_tv">▲▼ выбор · ◀▶ колонки · OK — в окне, ещё раз — на весь экран · удерживайте OK — в избранное</string>
+    <string name="hint_tv">▲▼ выбор · ◀▶ колонки · OK — в окне, ещё раз — на весь экран · удерживайте OK — в избранное · цифры — номер канала</string>
     <string name="play_error">Канал «%s» сейчас недоступен</string>
     <string name="buffering">Загрузка канала…</string>
     <string name="playing">В эфире</string>
@@ -48,7 +48,7 @@
     <string name="osd_play">Смотреть</string>
     <string name="osd_guide">Телепрограмма</string>
     <string name="osd_live">В эфир</string>
-    <string name="osd_hint">◀▶ перемотка · OK пауза · ▲▼ каналы</string>
+    <string name="osd_hint">◀▶ перемотка · OK пауза · ▲▼ каналы · 0 — предыдущий</string>
     <string name="mode_live">ЭФИР</string>
     <string name="mode_archive">АРХИВ</string>
     <string name="mode_paused">ПАУЗА</string>
@@ -90,4 +90,33 @@
     <string name="set_afr_on">Подстройка частоты экрана под видео: вкл</string>
     <string name="set_afr_off">Подстройка частоты экрана под видео: выкл</string>
     <string name="set_player_hint">Если каналы зависают или нет картинки/звука — попробуйте другой декодер. Если часто подгружается — увеличьте буфер. Подстройка частоты убирает рывки при движении на телевизорах, которые это умеют.</string>
+    <string name="ok">OK</string>
+    <string name="pin_enter">Введите PIN-код</string>
+    <string name="pin_wrong">Неверный PIN-код</string>
+    <string name="pin_new">Новый PIN-код (4 цифры)</string>
+    <string name="pin_repeat">Повторите PIN-код</string>
+    <string name="pin_mismatch">PIN-коды не совпали</string>
+    <string name="pin_short">Нужно 4 цифры</string>
+    <string name="pin_saved">PIN-код сохранён</string>
+    <string name="pin_removed">PIN-код удалён, все группы открыты</string>
+    <string name="pin_change">Изменить PIN-код</string>
+    <string name="pin_remove">Удалить PIN-код</string>
+    <string name="pin_need_first">Сначала задайте PIN-код</string>
+    <string name="set_parental">Родительский контроль</string>
+    <string name="set_pin_off">PIN-код: не задан — задать</string>
+    <string name="set_pin_on">PIN-код: задан — изменить или удалить</string>
+    <string name="set_locked_n">Закрытые группы: %d — выбрать</string>
+    <string name="set_parental_hint">Каналы закрытых групп не видны, пока не введён PIN-код (OK на группе со значком замка). После ввода группы открыты, пока приложение не свернули. Забыли PIN — в настройках Android: Приложения → Мой ТВ → Очистить данные (плейлист загрузится заново).</string>
+    <string name="pick_locked">Какие группы закрыть PIN-кодом</string>
+    <string name="group_locked">Группа закрыта PIN-кодом — нажмите OK на группе</string>
+    <string name="set_start">Запуск</string>
+    <string name="set_autoplay_on">При открытии — сразу последний канал: вкл</string>
+    <string name="set_autoplay_off">При открытии — сразу последний канал: выкл</string>
+    <string name="set_boot_on">Открывать приложение при включении приставки: вкл</string>
+    <string name="set_boot_off">Открывать приложение при включении приставки: выкл</string>
+    <string name="set_start_hint">Последний канал включается во весь экран сразу при открытии приложения (кнопка «Назад» — к списку каналов). Запуск при включении приставки работает не на всех устройствах: некоторые Android TV это запрещают.</string>
+    <string name="osd_channels">Каналы</string>
+    <string name="no_channel_n">Нет канала %s</string>
+    <string name="list_hint">OK — смотреть · ◀ — группы · ▶ — закрыть</string>
+    <string name="no_prev">Предыдущего канала ещё нет</string>    <string name="groups_n">Группы · %d</string>
 </resources>

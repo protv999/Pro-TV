@@ -169,10 +169,16 @@ object Playlist {
     }
 
     var lastUrl: String? = null
+    /** Канал, который смотрели перед текущим (кнопка «предыдущий канал»). */
+    var prevUrl: String? = null
     fun saveLast(ctx: Context, ch: Channel) {
+        if (ch.url == lastUrl) return
+        if (lastUrl != null) prevUrl = lastUrl
         lastUrl = ch.url
-        ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE).edit().putString("last", ch.url).apply()
+        ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE).edit().putString("last", ch.url).putString("prev", prevUrl).apply()
     }
+    fun readPrev(ctx: Context): String? =
+        ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE).getString("prev", null)
     fun readLast(ctx: Context): String? =
         ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE).getString("last", null)
 }

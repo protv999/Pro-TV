@@ -37,8 +37,9 @@ import java.util.Locale
  *
  * Пульт:
  *   ▲▼ / CH+ CH-   — переключение каналов (панель скрыта)
- *   OK             — показать панель; на панели — пауза / продолжить
- *   ◀ ▶            — перемотка (держите — быстрее). Назад от эфира — архив, если он есть у канала
+ *   OK             — список каналов поверх видео (◀ в списке — группы)
+ *   0–9            — номер канала; одиночный «0» или кнопка LAST — предыдущий канал
+ *   ◀ ▶ / INFO     — панель; ◀ ▶ — перемотка (держите — быстрее), если у канала есть архив; на панели OK — пауза
  *   ▼ на панели     — кнопки: −30 с, пауза, +30 с, телепрограмма, в эфир
  *   МЕНЮ / GUIDE   — телепрограмма канала: выберите прошедшую передачу, чтобы посмотреть её из архива
  *   ⏯ ⏪ ⏩         — медиа-кнопки пульта
@@ -59,6 +60,8 @@ class PlayerActivity : Activity() {
         var list: List<Channel> = emptyList()
         private const val DAY = 86_400_000L
         private const val MIN = 60_000L
+        /** «Группа» избранного в списке поверх видео. */
+        private const val FAV = "\u0000fav"
     }
 
     private var player: ExoPlayer? = null
@@ -85,6 +88,16 @@ class PlayerActivity : Activity() {
     private lateinit var guideList: ListView
     private lateinit var guideTitle: TextView
     private lateinit var guideSub: TextView
+    private lateinit var chlist: View
+    private lateinit var chlistView: ListView
+    private lateinit var chlistTitle: TextView
+    private lateinit var digits: DigitInput
+    /** Что сейчас показано в списке поверх видео: каналы группы или сами группы. */
+    private var panelChannels: List<Channel> = emptyList()
+    private var panelGroups: List<String> = emptyList()
+    private var panelShowsGroups = false
+    private var panelGroup = ""
+    private val hideList = Runnable { hideList() }
 
     private var index = 0
     private val handler = Handler(Looper.getMainLooper())
@@ -161,6 +174,13 @@ class PlayerActivity : Activity() {
         guideList = findViewById(R.id.guide_list)
         guideTitle = findViewById(R.id.guide_title)
         guideSub = findViewById(R.id.guide_sub)
+        chlist = findViewById(R.id.chlist)
+        chlistView = findViewById(R.id.chlist_view)
+        chlistTitle = findViewById(R.id.chlist_title)
+        chlistView.adapter = listAdapter
+        chlistView.setOnItemClickListener { _, _, pos, _ -> pickFromList(pos) }
+        digits = DigitInput(findViewById(R.id.digits)) { onNumber(it) }
+        findViewById<Button>(R.id.btn_channels).also { tintIcons(it) }.setOnClickListener { hideOsd(); showList() }
 
         index = savedInstanceState?.getInt(EXTRA_INDEX) ?: intent.getIntExtra(EXTRA_INDEX, 0)
         // процесс был перезапущен системой — список пуст, вернёмся к главному экрану
@@ -169,6 +189,7 @@ class PlayerActivity : Activity() {
         // касание экрана (телефон) — показать/скрыть панель
         findViewById<View>(R.id.root).setOnClickListener {
             when {
+                chlist.visibility == View.VISIBLE -> hideList()
                 guide.visibility == View.VISIBLE -> hideGuide()
                 osd.visibility == View.VISIBLE -> hideOsd()
                 else -> showOsd(focus = false)
@@ -191,7 +212,10 @@ class PlayerActivity : Activity() {
             } else if (done) noSeekToast()
         }
         // узкий экран телефона — телепрограмма на всю ширину
-        if (resources.configuration.screenWidthDp < 560) guide.layoutParams = guide.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+        if (resources.configuration.screenWidthDp < 560) {
+            guide.layoutParams = guide.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+            chlist.layoutParams = chlist.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+        }
         guideList.adapter = guideAdapter
         guideList.setOnItemClickListener { _, _, pos, _ -> pickProgramme(pos) }
     }
@@ -255,6 +279,7 @@ class PlayerActivity : Activity() {
 
     private fun releasePlayer() {
         handler.removeCallbacksAndMessages(null)
+        digits.cancel()
         if (Epg.onUpdate === epgListener) Epg.onUpdate = null
         playerView.player = null
         player?.release()
@@ -557,7 +582,7 @@ class PlayerActivity : Activity() {
         val prog = if (vod) null else Epg.at(ch, at)
 
         osdChannel.text = "${ch.number}. ${ch.name}"
-        Logos.load(osdLogo, ch.logo)
+        Logos.load(osdLogo, Epg.logo(ch))
         osdTitle.text = prog?.title ?: if (vod) ch.name else getString(R.string.no_epg)
         osdDesc.text = prog?.let { "${clockFmt.format(Date(it.start))} – ${clockFmt.format(Date(it.stop))}" + (if (it.desc.isNotEmpty()) "  ·  ${it.desc}" else "") } ?: ""
         osdClock.text = clockFmt.format(Date(now))
@@ -704,6 +729,18 @@ class PlayerActivity : Activity() {
     private fun handleKey(key: Int, e: KeyEvent): Boolean {
         val guideOn = guide.visibility == View.VISIBLE
         val osdOn = osd.visibility == View.VISIBLE
+        if (digits.key(key)) return true
+        if (key == KeyEvent.KEYCODE_LAST_CHANNEL) { onNumber("0"); return true }
+        if (chlist.visibility == View.VISIBLE) {
+            keepList()
+            when (key) {
+                KeyEvent.KEYCODE_BACK -> { if (panelShowsGroups) showPanelChannels(panelGroup) else hideList(); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { if (panelShowsGroups) showPanelChannels(panelGroup) else hideList(); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { if (!panelShowsGroups) showPanelGroups(); return true }
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_GUIDE -> { hideList(); showGuide(); return true }
+            }
+            return false // ▲▼ и OK — сам список
+        }
         if (guideOn) {
             if (key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_MENU || key == KeyEvent.KEYCODE_GUIDE || key == KeyEvent.KEYCODE_DPAD_LEFT) {
                 hideGuide(); return true
@@ -728,8 +765,11 @@ class PlayerActivity : Activity() {
             return false // кнопки: ◀ ▶ между кнопками, OK — нажать
         }
         when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> { scrubKey(-1, e.repeatCount); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> { scrubKey(1, e.repeatCount); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                // у канала без архива ◀ ▶ просто показывают панель
+                if (!canSeek()) { if (!osdOn) showOsd() else keepOsd(); return true }
+                scrubKey(if (key == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1, e.repeatCount); return true
+            }
             KeyEvent.KEYCODE_DPAD_UP -> { if (osdOn) hideOsd() else switchBy(-1); return true }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (osdOn) { btnPause.requestFocus(); keepOsd() } else switchBy(1)
@@ -737,12 +777,147 @@ class PlayerActivity : Activity() {
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 if (e.repeatCount > 0) return true
-                if (osdOn) { togglePause(); keepOsd() } else showOsd()
+                if (osdOn) { togglePause(); keepOsd() } else showList()
                 return true
             }
             KeyEvent.KEYCODE_BACK -> if (osdOn) { hideOsd(); return true }
         }
         return false
+    }
+
+    // ---------- список каналов поверх видео ----------
+
+    private fun showList() {
+        hideOsd()
+        hideGuide()
+        chlist.visibility = View.VISIBLE
+        val ch = current()
+        // открываем ту группу, из которой смотрим
+        panelGroup = if (list.size == Playlist.channels.size || list.any { it.group != ch.group }) "" else ch.group
+        showPanelChannels(panelGroup, focus = ch)
+        chlistView.requestFocus()
+        keepList()
+    }
+
+    private fun hideList() {
+        chlist.visibility = View.GONE
+        handler.removeCallbacks(hideList)
+    }
+
+    private fun keepList() {
+        handler.removeCallbacks(hideList)
+        handler.postDelayed(hideList, 15_000L)
+    }
+
+    /** Каналы группы [group] («» — все каналы, «★» — избранное). */
+    private fun showPanelChannels(group: String, focus: Channel? = current()) {
+        panelShowsGroups = false
+        panelGroup = group
+        val all = Pin.visible(this, Playlist.channels)
+        panelChannels = when (group) {
+            "" -> all
+            FAV -> { val favs = Playlist.favorites(this); all.filter { it.url in favs } }
+            else -> all.filter { it.group == group }
+        }
+        chlistTitle.text = getString(R.string.channels_title, groupTitle(group), panelChannels.size)
+        chlistTitle.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
+        listAdapter.notifyDataSetChanged()
+        val i = panelChannels.indexOfFirst { it.url == focus?.url }
+        chlistView.setSelection(if (i >= 0) i else 0)
+    }
+
+    private fun showPanelGroups() {
+        panelShowsGroups = true
+        panelGroups = listOf("", FAV) + Playlist.channels.map { it.group }.distinct()
+        chlistTitle.text = getString(R.string.groups_n, panelGroups.size - 2)
+        listAdapter.notifyDataSetChanged()
+        chlistView.setSelection(panelGroups.indexOf(panelGroup).coerceAtLeast(0))
+    }
+
+    private fun groupTitle(g: String) = when (g) { "" -> getString(R.string.g_all); FAV -> getString(R.string.g_fav); else -> g }
+
+    private fun pickFromList(pos: Int) {
+        keepList()
+        if (panelShowsGroups) {
+            val g = panelGroups.getOrNull(pos) ?: return
+            if (Pin.isLocked(this, g)) Pin.ask(this) { showPanelChannels(g, focus = null) }
+            else showPanelChannels(g, focus = null)
+            return
+        }
+        val ch = panelChannels.getOrNull(pos) ?: return
+        if (ch.url == current().url) { hideList(); return }
+        list = panelChannels
+        index = pos
+        playChannel()
+        listAdapter.notifyDataSetChanged()
+    }
+
+    private val listAdapter = object : BaseAdapter() {
+        override fun getCount() = if (panelShowsGroups) panelGroups.size else panelChannels.size
+        override fun getItem(p: Int): Any = if (panelShowsGroups) panelGroups[p] else panelChannels[p]
+        override fun getItemId(p: Int) = p.toLong()
+        override fun getViewTypeCount() = 2
+        override fun getItemViewType(p: Int) = if (panelShowsGroups) 1 else 0
+        override fun getView(p: Int, convert: View?, parent: ViewGroup): View {
+            if (panelShowsGroups) {
+                val v = convert ?: LayoutInflater.from(parent.context).inflate(R.layout.item_group, parent, false)
+                val g = panelGroups[p]
+                v.findViewById<TextView>(R.id.g_name).text = groupTitle(g)
+                val all = Pin.visible(this@PlayerActivity, Playlist.channels)
+                v.findViewById<TextView>(R.id.g_count).text = when (g) {
+                    "" -> all.size
+                    FAV -> Playlist.favorites(this@PlayerActivity).let { f -> all.count { it.url in f } }
+                    else -> Playlist.channels.count { it.group == g }
+                }.toString()
+                val locked = g in Pin.lockedGroups(this@PlayerActivity)
+                v.findViewById<ImageView>(R.id.g_icon).apply {
+                    setImageResource(when { g == "" -> R.drawable.ic_apps; g == FAV -> R.drawable.ic_star; locked -> R.drawable.ic_lock; else -> R.drawable.ic_folder })
+                    @Suppress("DEPRECATION") setColorFilter(resources.getColor(if (g == FAV) R.color.accent2 else R.color.muted))
+                }
+                v.isActivated = g == panelGroup
+                return v
+            }
+            val v = convert ?: LayoutInflater.from(parent.context).inflate(R.layout.item_channel, parent, false)
+            val ch = panelChannels[p]
+            v.findViewById<TextView>(R.id.number).text = ch.number.toString()
+            v.findViewById<TextView>(R.id.name).text = ch.name
+            v.findViewById<TextView>(R.id.now).apply {
+                val prog = Epg.at(ch, System.currentTimeMillis())
+                text = prog?.let { "${clockFmt.format(Date(it.start))}  ${it.title}" } ?: ""
+                visibility = if (prog != null) View.VISIBLE else View.GONE
+            }
+            v.findViewById<View>(R.id.fav).visibility = if (ch.url in Playlist.favorites(this@PlayerActivity)) View.VISIBLE else View.GONE
+            v.findViewById<View>(R.id.arch).visibility = if (ch.hasArchive) View.VISIBLE else View.GONE
+            val letter = v.findViewById<TextView>(R.id.logo_letter)
+            letter.text = ch.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: ""
+            Logos.load(v.findViewById(R.id.logo), Epg.logo(ch), letter)
+            v.isActivated = ch.url == current().url
+            return v
+        }
+    }
+
+    // ---------- номер канала и предыдущий канал ----------
+
+    private fun onNumber(t: String) {
+        val all = Pin.visible(this, Playlist.channels)
+        val ch = if (t.all { it == '0' }) {
+            all.firstOrNull { it.url == Playlist.prevUrl } ?: run { toast(getString(R.string.no_prev)); return }
+        } else {
+            val n = t.toInt()
+            all.firstOrNull { it.number == n } ?: run { toast(getString(R.string.no_channel_n, t)); return }
+        }
+        if (ch.url == current().url) return
+        // канал из текущего списка — остаёмся в нём, иначе листаем по всем каналам
+        val i = list.indexOfFirst { it.url == ch.url }
+        if (i >= 0) index = i else { list = all; index = all.indexOf(ch) }
+        hideList()
+        playChannel()
+    }
+
+    /** Свернули приложение — закрытые группы снова закрыты. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        Pin.lock()
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()

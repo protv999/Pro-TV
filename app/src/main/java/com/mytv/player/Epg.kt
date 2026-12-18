@@ -40,7 +40,7 @@ class Programme(val start: Long, val stop: Long, val title: String, private val 
 object Epg {
 
     /** Передачи одного канала из XMLTV, отсортированы по началу. */
-    private class Track(val starts: LongArray, val stops: LongArray, val titles: Array<String>, val descs: IntArray, val gen: Long) {
+    private class Track(val starts: LongArray, val stops: LongArray, val titles: Array<String>, val descs: IntArray, val gen: Long, val icon: String = "") {
         val size get() = starts.size
     }
 
@@ -48,6 +48,8 @@ object Epg {
     private class Entry(val id: String) {
         val names: MutableSet<String> = HashSet()
         var days = 0
+        /** Логотип канала из телепрограммы (<icon src>). */
+        var icon = ""
         var n = 0
         var starts = LongArray(32); var stops = LongArray(32); var titles = arrayOfNulls<String>(32); var descs = IntArray(32)
         fun add(s: Long, e: Long, t: String, d: Int) {
@@ -63,7 +65,7 @@ object Epg {
             val keep = ArrayList<Int>(n)
             for (i in idx) if (keep.isEmpty() || starts[keep.last()] != starts[i]) keep += i
             return Track(LongArray(keep.size) { starts[keep[it]] }, LongArray(keep.size) { stops[keep[it]] },
-                Array(keep.size) { titles[keep[it]]!! }, IntArray(keep.size) { descs[keep[it]] }, gen)
+                Array(keep.size) { titles[keep[it]]!! }, IntArray(keep.size) { descs[keep[it]] }, gen, icon)
         }
     }
 
@@ -88,7 +90,7 @@ object Epg {
     private var cacheRead = false
     @Volatile private var dir: File? = null
     private const val PREFS = "pro_tv"
-    private const val VERSION = 3
+    private const val VERSION = 4
     private const val REFRESH = 12 * 3600_000L
     private const val DAY = 86_400_000L
 
@@ -97,13 +99,18 @@ object Epg {
 
     // ---------- поиск передач канала ----------
 
-    fun programmes(ch: Channel): List<Programme> {
-        val t = byId[ch.tvgId.lowercase()].takeIf { ch.tvgId.isNotEmpty() }
+    private fun trackOf(ch: Channel): Track? =
+        byId[ch.tvgId.lowercase()].takeIf { ch.tvgId.isNotEmpty() }
             ?: byName[norm(ch.tvgName)].takeIf { ch.tvgName.isNotEmpty() }
             ?: byName[norm(ch.name)]
             ?: byName[loose(ch.tvgName)].takeIf { ch.tvgName.isNotEmpty() }
             ?: byName[loose(ch.name)]
-            ?: return emptyList()
+
+    /** Логотип канала: из плейлиста, а если там нет — из телепрограммы. */
+    fun logo(ch: Channel): String = ch.logo.ifEmpty { trackOf(ch)?.icon ?: "" }
+
+    fun programmes(ch: Channel): List<Programme> {
+        val t = trackOf(ch) ?: return emptyList()
         val d = (ch.tvgShift * 3600_000L).toLong()
         return object : AbstractList<Programme>() {
             override val size get() = t.size
@@ -264,12 +271,13 @@ object Epg {
                 p.setInput(input, null)
                 // xml-id канала -> запись (только нужные)
                 val wanted = HashMap<String, Entry>()
-                var chId: String? = null; var chNames = ArrayList<String>()
+                var chId: String? = null; var chNames = ArrayList<String>(); var chIcon = ""
                 var prog: Entry? = null; var pStart = 0L; var pStop = 0L; var title: String? = null; var desc: String? = null
                 var ev = p.eventType
                 while (ev != XmlPullParser.END_DOCUMENT) {
                     if (ev == XmlPullParser.START_TAG) when (p.name) {
-                        "channel" -> { chId = p.getAttributeValue(null, "id"); chNames = ArrayList() }
+                        "channel" -> { chId = p.getAttributeValue(null, "id"); chNames = ArrayList(); chIcon = "" }
+                        "icon" -> if (chId != null && chIcon.isEmpty()) chIcon = (p.getAttributeValue(null, "src") ?: "").trim().take(500)
                         "display-name" -> if (chId != null) chNames += p.nextText().trim()
                         "programme" -> {
                             val id = p.getAttributeValue(null, "channel") ?: ""
@@ -296,6 +304,7 @@ object Epg {
                                 if (daysById.containsKey(id.lowercase()) || ns.any { daysByName.containsKey(it) } || chNames.any { daysByName.containsKey(loose(it)) }) {
                                     val e = out.getOrPut(id) { Entry(id) }
                                     e.names += ns
+                                    if (e.icon.isEmpty() && chIcon.startsWith("http", ignoreCase = true)) e.icon = chIcon
                                     e.days = maxOf(e.days, daysOf(id, ns))
                                     wanted[id] = e
                                 }
@@ -390,6 +399,7 @@ object Epg {
             for (e in list) {
                 o.writeUTF(e.id.take(500)); o.writeInt(e.names.size); e.names.forEach { o.writeUTF(it.take(500)) }
                 val t = e.track
+                o.writeUTF(t.icon)
                 o.writeInt(t.size)
                 for (i in 0 until t.size) { o.writeLong(t.starts[i]); o.writeLong(t.stops[i]); o.writeInt(index[t.titles[i]]!!); o.writeInt(t.descs[i]) }
             }
@@ -412,11 +422,12 @@ object Epg {
                     val id = i.readUTF()
                     val names = HashSet<String>()
                     repeat(i.readInt()) { names += i.readUTF() }
+                    val icon = i.readUTF()
                     val k = i.readInt()
                     val st = LongArray(k); val sp = LongArray(k); val ti = arrayOfNulls<String>(k); val de = IntArray(k)
                     for (j in 0 until k) { st[j] = i.readLong(); sp[j] = i.readLong(); ti[j] = table[i.readInt()]; de[j] = i.readInt() }
                     @Suppress("UNCHECKED_CAST")
-                    list += Named(id, names, Track(st, sp, ti as Array<String>, de, gen))
+                    list += Named(id, names, Track(st, sp, ti as Array<String>, de, gen, icon))
                 }
                 swap(list)
                 updatedAt = time

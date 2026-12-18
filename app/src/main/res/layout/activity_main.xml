@@ -289,6 +289,40 @@
                     android:textColor="@color/muted"
                     android:textSize="13sp" />
 
+                <TextView style="@style/SettingLabel" android:text="@string/set_start" />
+                <Button
+                    android:id="@+id/set_autoplay"
+                    style="@style/TvButton"
+                    android:layout_marginTop="8dp" />
+                <Button
+                    android:id="@+id/set_boot"
+                    style="@style/TvButton"
+                    android:layout_marginTop="8dp" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/set_start_hint"
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
+                <TextView style="@style/SettingLabel" android:text="@string/set_parental" />
+                <Button
+                    android:id="@+id/set_pin"
+                    style="@style/TvButton"
+                    android:layout_marginTop="8dp" />
+                <Button
+                    android:id="@+id/set_locked"
+                    style="@style/TvButton"
+                    android:layout_marginTop="8dp" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/set_parental_hint"
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
                 <TextView style="@style/SettingLabel" android:text="@string/set_version" />
                 <TextView android:id="@+id/set_version" style="@style/SettingValue" />
 
@@ -309,6 +343,11 @@
             android:textColor="@color/muted"
             android:textSize="12sp" />
     </LinearLayout>
+
+    <!-- Номер канала, набираемый цифрами пульта -->
+    <TextView
+        android:id="@+id/digits"
+        style="@style/DigitsBadge" />
 
     <!-- ===== Загрузка ===== -->
     <TextView

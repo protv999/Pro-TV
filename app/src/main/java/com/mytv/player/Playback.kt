@@ -29,6 +29,41 @@ object PlayerPrefs {
     /** Режим экрана: 0 — вписать, 1 — заполнить (обрезать края), 2 — растянуть. */
     fun aspect(ctx: Context) = sp(ctx).getInt("aspect", 0)
     fun setAspect(ctx: Context, v: Int) = sp(ctx).edit().putInt("aspect", v).apply()
+    /** При открытии приложения сразу включать последний канал во весь экран. */
+    fun autoplay(ctx: Context) = sp(ctx).getBoolean("autoplay", true)
+    fun setAutoplay(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("autoplay", v).apply()
+    /** Открывать приложение при включении приставки. */
+    fun boot(ctx: Context) = sp(ctx).getBoolean("boot", false)
+    fun setBoot(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("boot", v).apply()
+}
+
+/** Номер канала, набираемый цифрами пульта: «1», «12», «125» — и через 1,5 с включается. */
+class DigitInput(private val view: android.widget.TextView, private val onDone: (String) -> Unit) {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var text = ""
+    private val done = Runnable {
+        val t = text; text = ""
+        view.visibility = android.view.View.GONE
+        if (t.isNotEmpty()) onDone(t)
+    }
+
+    /** Обработать цифру с пульта. Возвращает true, если клавиша — цифра. */
+    fun key(keyCode: Int): Boolean {
+        val d = when (keyCode) {
+            in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> keyCode - android.view.KeyEvent.KEYCODE_0
+            in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - android.view.KeyEvent.KEYCODE_NUMPAD_0
+            else -> return false
+        }
+        if (text.length >= 4) text = ""
+        text += d
+        view.text = text
+        view.visibility = android.view.View.VISIBLE
+        handler.removeCallbacks(done)
+        handler.postDelayed(done, 1500)
+        return true
+    }
+
+    fun cancel() { handler.removeCallbacks(done); text = ""; view.visibility = android.view.View.GONE }
 }
 
 /** Запуск канала в плеере с заголовками из плейлиста (User-Agent, Referer). */
