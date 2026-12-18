@@ -66,7 +66,7 @@ class MainActivity : Activity() {
     private lateinit var nowProg: TextView
     private lateinit var epgList: LinearLayout
     private var epgKey = ""
-    private var epgBar: android.widget.ProgressBar? = null
+    private var epgBar: android.graphics.drawable.ClipDrawable? = null
     private val epgListener: () -> Unit = { updateEpgInfo(); updateSettings(); (channelsView.adapter as? BaseAdapter)?.notifyDataSetChanged() }
 
     /** Время всегда в 24-часовом виде: 07:30, 22:15. */
@@ -122,6 +122,7 @@ class MainActivity : Activity() {
         groupChevron = findViewById(R.id.group_chevron)
         setupGroupsDrawer()
         preview = findViewById(R.id.preview)
+        findViewById<View>(R.id.preview_frame).clipToOutline = true // видео не вылезает за скруглённые углы
         nowName = findViewById(R.id.now_name)
         nowGroup = findViewById(R.id.now_group)
         nowStatus = findViewById(R.id.now_status)
@@ -533,49 +534,33 @@ class MainActivity : Activity() {
             val tf = hhmm
             val d = resources.displayMetrics.density
             val end = minOf(list.size, i + 40)
-            // Ширина колонки времени — по самому широкому времени (например «22:59» или «10:59 PM»).
-            val probe = android.graphics.Paint().apply { textSize = 15f * resources.displayMetrics.scaledDensity; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-            val cal = java.util.Calendar.getInstance()
-            val timeW = listOf(10, 22).maxOf { hh -> cal.set(java.util.Calendar.HOUR_OF_DAY, hh); cal.set(java.util.Calendar.MINUTE, 59); probe.measureText(tf.format(cal.time)) }.toInt() + (14 * d).toInt()
+            // Строка: «19:20 – 21:35  Название». Идущая сейчас — на светлой плашке,
+            // плашка чуть светлее слева на ту часть, что уже прошла.
             for (k in i until end) {
                 val pr = list[k]
                 val isCur = k == i && live
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(0, (4 * d).toInt(), 0, (4 * d).toInt())
-                }
-                row.addView(TextView(this).apply {
-                    text = tf.format(Date(pr.start))
-                    textSize = 15f
-                    maxLines = 1
-                    setTextColor(getColor(if (isCur) R.color.accent2 else R.color.muted))
-                    if (isCur) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                }, LinearLayout.LayoutParams(timeW, LinearLayout.LayoutParams.WRAP_CONTENT))
-                row.addView(TextView(this).apply {
-                    text = pr.title
+                epgList.addView(TextView(this).apply {
+                    text = "${tf.format(Date(pr.start))} – ${tf.format(Date(pr.stop))}  ${pr.title}"
                     textSize = 15f
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                    setTextColor(getColor(if (isCur) R.color.text else R.color.muted))
-                    if (isCur) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                epgList.addView(row)
-                if (isCur) {
-                    // Тонкая полоска: сколько уже прошло от текущей передачи.
-                    val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                        max = 1000
-                        progressDrawable = getDrawable(R.drawable.progress_epg)
+                    fontFeatureSettings = "tnum" // цифры одной ширины — названия встают ровно
+                    setTextColor(if (isCur) getColor(R.color.text) else 0xB3EEF1F8.toInt())
+                    setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
+                    if (isCur) {
+                        val r = 6 * d
+                        fun plate(c: Int) = android.graphics.drawable.GradientDrawable().apply { setColor(c); cornerRadius = r }
+                        val done = android.graphics.drawable.ClipDrawable(plate(0x1AFFFFFF), android.view.Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)
+                        background = android.graphics.drawable.LayerDrawable(arrayOf(plate(0x29FFFFFF), done))
+                        epgBar = done
                     }
-                    epgList.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (3 * d).toInt()).apply {
-                        marginStart = timeW
-                        bottomMargin = (6 * d).toInt()
-                    })
-                    epgBar = bar
-                }
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = (2 * d).toInt()
+                })
             }
             epgList.post { fitEpgRows() }
         }
-        if (live) epgBar?.progress = ((now - cur.start) * 1000 / (cur.stop - cur.start).coerceAtLeast(1)).toInt()
+        if (live) epgBar?.level = ((now - cur.start) * 10000 / (cur.stop - cur.start).coerceAtLeast(1)).toInt()
     }
 
     /** Прячем строки, которые не влезают целиком (чтобы не было обрезанной половинки). */
