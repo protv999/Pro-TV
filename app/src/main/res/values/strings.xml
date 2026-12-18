@@ -27,6 +27,7 @@
     <string name="fav_removed">Убрано из избранного</string>
     <string name="empty_list">Здесь пока пусто</string>
 
+    <string name="key_needed">Приложение переустановили — нужен новый ключ. Владелец: админ-панель → клиент %1$s → «Выдать новый ключ». Каналы появятся сами.</string>
     <string name="hint_tv">▲▼ выбор · ◀ группы · OK — в окне, ещё раз — на весь экран · удерживайте OK — в избранное · цифры — номер канала</string>
     <string name="play_error">Канал «%s» сейчас недоступен</string>
     <string name="buffering">Загрузка канала…</string>

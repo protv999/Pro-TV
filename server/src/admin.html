@@ -384,7 +384,9 @@ const dt = (t) => t ? new Date(t).toLocaleString("ru-RU", { day: "2-digit", mont
 const time = (t) => new Date(t).toLocaleTimeString("ru-RU");
 const isOnline = (c) => c.seen && now() - c.seen < ONLINE;
 const isWatching = (c) => isOnline(c) && c.watching && c.channel;
+const needsKey = (c) => c.secured && c.keyfail > 0;
 function statusBadge(c) {
+  if (needsKey(c)) return '<span class="badge wait">Просит новый ключ</span><span class="sub">' + ago(c.keyfail) + "</span>";
   if (isWatching(c)) return '<span class="badge watch" title="' + esc(c.channel) + '">Смотрит: ' + esc(c.channel.length > 26 ? c.channel.slice(0, 25) + "…" : c.channel) + "</span>";
   if (isOnline(c)) return '<span class="badge on">В сети</span>';
   return '<span class="badge">Не в сети</span><span class="sub">' + (c.seen ? "был " + ago(c.seen) : "") + "</span>";
@@ -515,7 +517,8 @@ async function loadUpdate() {
   };
   const dv = d.devices;
   $("sec-now").innerHTML = "Устройств с секретным ключом: <b style=\"color:var(--text)\">" + fmtN(dv.secured) + " из " + fmtN(dv.total) + "</b>" +
-    (dv.total - dv.secured ? '<div style="margin-top:4px">Без ключа: ' + fmtN(dv.total - dv.secured) + " — старые версии, им ещё нужно обновиться</div>" : "");
+    (dv.total - dv.secured ? '<div style="margin-top:4px">Без ключа: ' + fmtN(dv.total - dv.secured) + " — старые версии, им ещё нужно обновиться</div>" : "") +
+    (dv.needKey ? '<div style="margin-top:4px;color:var(--warn,#f5a623)">Просят новый ключ: ' + fmtN(dv.needKey) + " — откройте «Клиенты», у них отметка «Просит новый ключ»</div>" : "");
   $("sec-strict").checked = d.strict;
 }
 $("upd-send").onclick = async () => {
@@ -820,7 +823,10 @@ async function openClient(code) {
       "<dt>Устройство появилось</dt><dd>" + dt(c.created) + "</dd>" +
       "<dt>Приложение</dt><dd>" + (c.app ? "версия " + esc(c.app) : '<span class="muted">старая версия (до 0.3)</span>') + "</dd>" +
       "<dt>Модель</dt><dd>" + esc(c.model || "—") + "</dd>" +
-      "<dt>Защита</dt><dd>" + (c.secured ? '<span class="badge on">Секретный ключ</span> <button class="btn ghost sm" id="d-resetkey">Сбросить ключ</button>'
+      "<dt>Защита</dt><dd>" + (needsKey(c)
+        ? '<span class="badge wait">Просит новый ключ</span> <button class="btn sm" id="d-resetkey">Выдать новый ключ</button>' +
+          '<span class="sub">Устройство пришло без своего ключа ' + ago(c.keyfail) + " — обычно приложение переустановили. Если это ваш клиент — выдайте ключ.</span>"
+        : c.secured ? '<span class="badge on">Секретный ключ</span> <button class="btn ghost sm" id="d-resetkey">Выдать новый ключ</button>'
         : '<span class="badge wait">Без ключа</span><span class="sub">старая версия приложения — плейлист защищён слабее, обновите до 0.8.0</span>') + "</dd></dl>" +
       '<label for="d-note">Примечание</label><textarea id="d-note" maxlength="500" placeholder="Видно только вам">' + esc(c.note) + "</textarea>" +
       '<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="d-save-note">Сохранить примечание</button><span id="d-note-res"></span></div></div>' +
@@ -844,8 +850,8 @@ async function openClient(code) {
   if ($("d-dl")) $("d-dl").onclick = downloadFile;
   if ($("d-move")) $("d-move").onclick = moveClient;
   if ($("d-resetkey")) $("d-resetkey").onclick = async () => {
-    if (!confirm("Сбросить ключ устройства " + c.code + "?\n\nНужно, если у клиента ошибка «Ключ устройства не подходит» (например, он очистил данные приложения). " +
-      "Устройство получит новый ключ при следующей проверке.")) return;
+    if (!needsKey(c) && !confirm("Выдать новый ключ устройству " + c.code + "?\n\nНужно, если клиент переустановил приложение или очистил его данные. " +
+      "Старый ключ перестанет работать, устройство получит новый в течение минуты.")) return;
     try { await api("/api/admin/resetkey", { body: { code: c.code } }); openClient(c.code); } catch (e) { alert(e.message); }
   };
   if ($("d-save-epg")) $("d-save-epg").onclick = async () => {

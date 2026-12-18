@@ -402,7 +402,13 @@ class MainActivity : Activity() {
                 checking = false
                 result.onSuccess { (st, changed) -> onState(st, changed, force) }
                 result.onFailure { e ->
-                    if (activation.visibility == View.VISIBLE || loading.visibility == View.VISIBLE) {
+                    if (e is Server.KeyNeeded && (activation.visibility == View.VISIBLE || loading.visibility == View.VISIBLE || Playlist.channels.isEmpty())) {
+                        showActivation()
+                        if (e.code.isNotEmpty()) codeView.text = e.code
+                        activationStatus.text = getString(R.string.key_needed, e.code)
+                    } else if (e is Server.KeyNeeded) {
+                        if (force) toast(getString(R.string.key_needed, e.code))
+                    } else if (activation.visibility == View.VISIBLE || loading.visibility == View.VISIBLE) {
                         showActivation()
                         activationStatus.text = getString(R.string.net_error, e.message ?: e.javaClass.simpleName)
                     } else if (force) {

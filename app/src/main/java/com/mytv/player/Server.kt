@@ -108,6 +108,15 @@ object Server {
             saveCode(ctx, code)
             return State(code, false, "", 0, emptyList())
         }
+        if (status == 403) {
+            // Ключ стёрся (приложение переустановили): сервер сообщает код, владелец выдаёт новый ключ в админ-панели
+            val e = runCatching { JSONObject(body) }.getOrNull()
+            if (e?.optBoolean("needKey") == true) {
+                val code = e.optString("code")
+                if (code.isNotEmpty()) saveCode(ctx, code)
+                throw KeyNeeded(code)
+            }
+        }
         if (status != 200) error(serverError(status, body))
         val j = JSONObject(body)
         j.optString("token").takeIf { it.isNotEmpty() }?.let { saveToken(ctx, it) }
@@ -120,6 +129,9 @@ object Server {
         runCatching { sendViews(ctx) } // история просмотров — не страшно, если не ушла: уйдёт в следующий раз
         return st
     }
+
+    /** Сервер не принял ключ устройства (обычно после переустановки) — нужен новый от владельца. */
+    class KeyNeeded(val code: String) : Exception("нужен новый ключ устройства")
 
     /** Секретный ключ устройства: выдаётся сервером один раз, без него сервер не отдаёт плейлист. */
     @Volatile private var token: String? = null

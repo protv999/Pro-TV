@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS devices (
   epg         TEXT NOT NULL DEFAULT '',   -- своя ссылка на телепрограмму (EPG) от владельца
   epg_auto    TEXT NOT NULL DEFAULT '',   -- ссылка на EPG, вшитая в плейлист (url-tvg)
   archive     INTEGER NOT NULL DEFAULT 0, -- сколько каналов с архивом (catchup)
-  token       TEXT NOT NULL DEFAULT ''    -- хеш секретного ключа устройства ('' — старая версия без ключа)
+  token       TEXT NOT NULL DEFAULT '',   -- хеш секретного ключа устройства ('' — старая версия без ключа)
+  keyfail     INTEGER NOT NULL DEFAULT 0  -- когда устройство пришло без своего ключа (переустановка), 0 — нет
 );
 CREATE INDEX IF NOT EXISTS devices_seen ON devices(seen);
 

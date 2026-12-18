@@ -27,7 +27,8 @@
 //   POST /api/admin/update?force=     выпустить обновление (тело — файл APK)
 //   POST /api/admin/update-cancel     отозвать обновление
 //   POST /api/admin/strict {on}       пускать только версии с ключом (0.8.0+)
-//   POST /api/admin/resetkey {code}   сбросить ключ устройства (устройство получит новый при следующей проверке)
+//   POST /api/admin/resetkey {code}   выдать новый ключ (устройство получит его при следующей проверке);
+//                                     устройства без своего ключа (переустановка) отмечены в keyfail
 //
 // Хранилища:
 //   D1  (SQL)  — клиенты, проверки здоровья, итоги по дням (см. schema.sql)
@@ -117,7 +118,12 @@ async function device(req, env, id) {
   const given = req.headers.get("x-device-token") || "";
   if (dev.token) {
     if (!given || !(await sameText(await sha256(given), dev.token))) {
-      return [null, json({ error: "Ключ устройства не подходит. Попросите владельца сбросить ключ этого устройства в админ-панели." }, 403)];
+      // Обычно это переустановка приложения: старый ключ стёрся вместе с данными.
+      // Отмечаем (не чаще раза в 10 минут), чтобы владелец увидел это в админ-панели,
+      // и отдаём код устройства, чтобы его показать на экране.
+      const now = Date.now();
+      if (now - (dev.keyfail || 0) > 600000) await env.SQL.prepare("UPDATE devices SET keyfail = ? WHERE id = ?").bind(now, dev.id).run();
+      return [null, json({ error: "Нужен новый ключ устройства. Владелец: админ-панель → клиент " + dev.code + " → «Выдать новый ключ».", needKey: true, code: dev.code }, 403)];
     }
   } else if (!given && (await strictMode(env))) {
     return [null, json({ error: "Устаревшая версия приложения. Установите новую версию «Мой ТВ»." }, 426)];
@@ -250,7 +256,7 @@ async function checkAdmin(req, env) {
 const CLIENT_COLS = `code, note, kind, url, file_name AS fileName, channels, json_array_length(group_list) AS groups,
   epg, epg_auto AS epgAuto, archive,
   json_array_length(hidden) AS hiddenGroups, created, assigned, updated, seen, watching, channel, app, model,
-  token != '' AS secured`;
+  token != '' AS secured, keyfail`;
 
 const ADMIN = {
   async "GET overview"(req, env) {
@@ -313,7 +319,7 @@ const ADMIN = {
   // ---------- обновление приложения ----------
   async "GET update"(req, env) {
     const [devs] = await env.SQL.batch([
-      env.SQL.prepare("SELECT count(*) AS total, coalesce(sum(token != ''), 0) AS secured FROM devices"),
+      env.SQL.prepare("SELECT count(*) AS total, coalesce(sum(token != ''), 0) AS secured, coalesce(sum(token != '' AND keyfail > 0), 0) AS needKey FROM devices"),
     ]);
     return json({ now: Date.now(), update: await published(env), strict: await strictMode(env), devices: devs.results[0] });
   },
@@ -354,7 +360,7 @@ const ADMIN = {
     const b = await req.json().catch(() => ({}));
     const dev = await byCode(env, b.code);
     if (!dev) return json({ error: "Клиент не найден" }, 404);
-    await env.SQL.prepare("UPDATE devices SET token = '' WHERE id = ?").bind(dev.id).run();
+    await env.SQL.prepare("UPDATE devices SET token = '', keyfail = 0 WHERE id = ?").bind(dev.id).run();
     return json({ ok: true });
   },
 
