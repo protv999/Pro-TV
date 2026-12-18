@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Выдвижная панель групп: плотный тёмный фон, скруглённый правый край, тонкая светлая кромка -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FF121B36" />
+    <stroke android:width="1dp" android:color="#26FFFFFF" />
+    <corners android:topRightRadius="22dp" android:bottomRightRadius="22dp" />
+</shape>

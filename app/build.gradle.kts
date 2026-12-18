@@ -11,10 +11,10 @@ android {
         applicationId = "com.mytv.player"
         minSdk = 21
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.8.0"
+        versionCode = 14
+        versionName = "0.8.1"
 
-        // Адрес сервера с админ-панелью (задаётся в gradle.properties: proTvServer=...)
+        // РђРґСЂРµСЃ СЃРµСЂРІРµСЂР° СЃ Р°РґРјРёРЅ-РїР°РЅРµР»СЊСЋ (Р·Р°РґР°С‘С‚СЃСЏ РІ gradle.properties: proTvServer=...)
         val server = (project.findProperty("proTvServer") as String?) ?: "http://10.0.2.2:8787"
         buildConfigField("String", "SERVER_URL", "\"$server\"")
     }
@@ -23,11 +23,11 @@ android {
         buildConfig = true
     }
 
-    // Постоянный ключ подписи. Важно для кода устройства: ANDROID_ID, из которого приложение
-    // получает код, остаётся прежним после переустановки, только если APK подписан тем же ключом.
-    // Путь и пароли берутся из ~/.gradle/gradle.properties или переменных окружения (в репозиторий не попадают):
+    // РџРѕСЃС‚РѕСЏРЅРЅС‹Р№ РєР»СЋС‡ РїРѕРґРїРёСЃРё. Р’Р°Р¶РЅРѕ РґР»СЏ РєРѕРґР° СѓСЃС‚СЂРѕР№СЃС‚РІР°: ANDROID_ID, РёР· РєРѕС‚РѕСЂРѕРіРѕ РїСЂРёР»РѕР¶РµРЅРёРµ
+    // РїРѕР»СѓС‡Р°РµС‚ РєРѕРґ, РѕСЃС‚Р°С‘С‚СЃСЏ РїСЂРµР¶РЅРёРј РїРѕСЃР»Рµ РїРµСЂРµСѓСЃС‚Р°РЅРѕРІРєРё, С‚РѕР»СЊРєРѕ РµСЃР»Рё APK РїРѕРґРїРёСЃР°РЅ С‚РµРј Р¶Рµ РєР»СЋС‡РѕРј.
+    // РџСѓС‚СЊ Рё РїР°СЂРѕР»Рё Р±РµСЂСѓС‚СЃСЏ РёР· ~/.gradle/gradle.properties РёР»Рё РїРµСЂРµРјРµРЅРЅС‹С… РѕРєСЂСѓР¶РµРЅРёСЏ (РІ СЂРµРїРѕР·РёС‚РѕСЂРёР№ РЅРµ РїРѕРїР°РґР°СЋС‚):
     //   proTvKeystore=..., proTvKeystorePassword=..., proTvKeyAlias=..., proTvKeyPassword=...
-    // Если их нет — подпись отладочным ключом этого компьютера.
+    // Р•СЃР»Рё РёС… РЅРµС‚ вЂ” РїРѕРґРїРёСЃСЊ РѕС‚Р»Р°РґРѕС‡РЅС‹Рј РєР»СЋС‡РѕРј СЌС‚РѕРіРѕ РєРѕРјРїСЊСЋС‚РµСЂР°.
     fun prop(name: String) = (project.findProperty(name) as String?) ?: System.getenv(name)
     val keystore = prop("proTvKeystore")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {

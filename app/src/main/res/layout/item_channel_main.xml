@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Строка канала на главном экране: крупно, только самое нужное — номер, логотип, название -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="68dp"
+    android:background="@drawable/row_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingEnd="18dp">
+
+    <TextView
+        android:id="@+id/number"
+        android:layout_width="44dp"
+        android:layout_height="wrap_content"
+        android:gravity="end"
+        android:textColor="@color/muted"
+        android:textSize="15sp" />
+
+    <FrameLayout
+        android:layout_width="84dp"
+        android:layout_height="52dp"
+        android:layout_marginStart="14dp"
+        android:background="@drawable/logo_tile">
+
+        <TextView
+            android:id="@+id/logo_letter"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:textColor="@color/muted"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/logo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:padding="5dp"
+            android:scaleType="fitCenter" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="18dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/text"
+        android:textSize="21sp" />
+
+    <ImageView
+        android:id="@+id/arch"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginStart="10dp"
+        android:contentDescription="@string/mark_archive"
+        android:src="@drawable/ic_history"
+        android:tint="@color/muted" />
+
+    <ImageView
+        android:id="@+id/fav"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginStart="10dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_star"
+        android:tint="@color/accent2" />
+</LinearLayout>

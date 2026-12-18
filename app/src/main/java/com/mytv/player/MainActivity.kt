@@ -48,6 +48,11 @@ class MainActivity : Activity() {
     private lateinit var channelsView: ListView
     private lateinit var groupsTitle: TextView
     private lateinit var channelsTitle: TextView
+    private lateinit var channelsCount: TextView
+    private lateinit var channelsCol: View
+    private lateinit var groupsPanel: View
+    private lateinit var groupsScrim: View
+    private lateinit var groupChevron: View
     private lateinit var preview: PlayerView
     private lateinit var nowName: TextView
     private lateinit var nowGroup: TextView
@@ -110,6 +115,12 @@ class MainActivity : Activity() {
         channelsView = findViewById(R.id.channels)
         groupsTitle = findViewById(R.id.groups_title)
         channelsTitle = findViewById(R.id.channels_title)
+        channelsCount = findViewById(R.id.channels_count)
+        channelsCol = findViewById(R.id.channels_col)
+        groupsPanel = findViewById(R.id.groups_panel)
+        groupsScrim = findViewById(R.id.groups_scrim)
+        groupChevron = findViewById(R.id.group_chevron)
+        setupGroupsDrawer()
         preview = findViewById(R.id.preview)
         nowName = findViewById(R.id.now_name)
         nowGroup = findViewById(R.id.now_group)
@@ -612,8 +623,9 @@ class MainActivity : Activity() {
         val g = groups[pos]
         shown = channelsOf(g)
         val title = if (g is Group.Search) getString(R.string.search_result, searchText) else g.title
-        channelsTitle.text = if (g is Group.Named && Pin.isLocked(this, g.title)) getString(R.string.group_locked)
-            else getString(R.string.channels_title, title, shown.size)
+        val locked = g is Group.Named && Pin.isLocked(this, g.title)
+        channelsTitle.text = title
+        channelsCount.text = if (locked) getString(R.string.group_locked) else shown.size.toString()
         (channelsView.adapter as BaseAdapter).notifyDataSetChanged()
         val idx = focusChannel?.let { c -> shown.indexOfFirst { it.url == c.url } } ?: -1
         markPlaying()
@@ -657,8 +669,8 @@ class MainActivity : Activity() {
             val g = groups[pos]
             when {
                 g is Group.Search -> askSearch()
-                g is Group.Named && Pin.isLocked(this, g.title) -> Pin.ask(this) { refreshLists(); selectGroup(pos); channelsView.requestFocus() }
-                else -> { if (pos != currentGroup) selectGroup(pos); channelsView.requestFocus() }
+                g is Group.Named && Pin.isLocked(this, g.title) -> Pin.ask(this) { refreshLists(); selectGroup(pos); closeGroups(animateList = true) }
+                else -> { if (pos != currentGroup) selectGroup(pos); closeGroups(animateList = true) }
             }
         }
 
@@ -667,10 +679,14 @@ class MainActivity : Activity() {
             override fun getItem(p: Int) = shown[p]
             override fun getItemId(p: Int) = p.toLong()
             override fun getView(p: Int, convert: View?, parent: ViewGroup): View {
-                val v = convert ?: LayoutInflater.from(parent.context).inflate(R.layout.item_channel, parent, false)
+                val v = convert ?: LayoutInflater.from(parent.context).inflate(R.layout.item_channel_main, parent, false)
                 val ch = shown[p]
                 v.findViewById<TextView>(R.id.number).text = ch.number.toString()
-                v.findViewById<TextView>(R.id.name).text = ch.name
+                v.findViewById<TextView>(R.id.name).apply {
+                    text = ch.name
+                    animate().cancel()
+                    translationX = if (v === focusedRow && p == channelsView.selectedItemPosition && channelsView.hasFocus()) dp(8) else 0f
+                }
                 v.findViewById<View>(R.id.fav).visibility = if (ch.url in favs) View.VISIBLE else View.GONE
                 v.findViewById<View>(R.id.arch).visibility = if (ch.hasArchive) View.VISIBLE else View.GONE
                 val letter = v.findViewById<TextView>(R.id.logo_letter)
@@ -680,6 +696,12 @@ class MainActivity : Activity() {
             }
         }
         channelsView.emptyView = null
+        // Строка под фокусом: название мягко сдвигается вправо — фокус «перетекает», а не прыгает
+        channelsView.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) { highlightRow(if (channelsView.hasFocus()) view else null) }
+            override fun onNothingSelected(parent: AdapterView<*>?) { highlightRow(null) }
+        }
+        channelsView.setOnFocusChangeListener { _, has -> highlightRow(if (has) channelsView.selectedView else null) }
         // OK (или касание) на канале: первый раз — смотреть в окне справа, второй раз — во весь экран
         channelsView.setOnItemClickListener { _, _, pos, _ ->
             val ch = shown.getOrNull(pos) ?: return@setOnItemClickListener
@@ -709,7 +731,78 @@ class MainActivity : Activity() {
     private fun runSearch(text: String) {
         searchText = text.trim()
         selectGroup(0)
-        channelsView.requestFocus()
+        if (groupsOpen) closeGroups(animateList = true) else channelsView.requestFocus()
+    }
+
+    // ---------- выдвижная панель групп ----------
+    // Каналы занимают всю колонку. ◀ на канале (или касание заголовка) — слева выезжает панель групп,
+    // каналы за ней мягко отъезжают и затемняются. Выбор группы (OK / ▶) — панель уезжает,
+    // каналы новой группы появляются «лесенкой».
+
+    private var groupsOpen = false
+    private val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f) // плавное «как в iOS» замедление
+
+    private fun dp(v: Int) = v * resources.displayMetrics.density
+
+    private var focusedRow: View? = null
+
+    private fun highlightRow(v: View?) {
+        if (v === focusedRow) return
+        focusedRow?.findViewById<View>(R.id.name)?.animate()?.translationX(0f)?.setDuration(220)?.setInterpolator(ease)?.start()
+        v?.findViewById<View>(R.id.name)?.animate()?.translationX(dp(8))?.setDuration(260)?.setInterpolator(ease)?.start()
+        focusedRow = v
+    }
+
+    private fun setupGroupsDrawer() {
+        findViewById<View>(R.id.group_header).setOnClickListener { if (groupsOpen) closeGroups() else openGroups() }
+        groupsScrim.setOnClickListener { closeGroups() }
+        // на узком экране (телефон) панель не шире 90% колонки
+        findViewById<View>(R.id.lists_area).addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
+            val want = minOf(dp(330).toInt(), ((r - l) * 0.9f).toInt())
+            if (want > 0 && groupsPanel.layoutParams.width != want) v.post { groupsPanel.layoutParams.width = want; groupsPanel.requestLayout() }
+        }
+        channelsView.setOnKeyListener { _, key, e ->
+            if (key == KeyEvent.KEYCODE_DPAD_LEFT && e.action == KeyEvent.ACTION_DOWN) { openGroups(); true } else false
+        }
+        groupsView.setOnKeyListener { _, key, e ->
+            if (key == KeyEvent.KEYCODE_DPAD_RIGHT && e.action == KeyEvent.ACTION_DOWN) { closeGroups(animateList = true); true } else false
+        }
+        // фокус ушёл из панели (например, вверх на вкладки) — прячем её
+        groupsView.setOnFocusChangeListener { _, has -> if (!has && groupsOpen) groupsView.post { if (!groupsView.hasFocus()) closeGroups(focusChannels = false) } }
+    }
+
+    private fun openGroups() {
+        if (groupsOpen || groups.isEmpty()) return
+        groupsOpen = true
+        val w = (groupsPanel.width.takeIf { it > 0 } ?: dp(330).toInt()).toFloat()
+        listOf(groupsPanel, groupsScrim, channelsCol, groupChevron).forEach { it.animate().cancel() }
+        if (groupsPanel.visibility != View.VISIBLE) groupsPanel.translationX = -w
+        groupsPanel.alpha = 1f
+        groupsPanel.visibility = View.VISIBLE
+        groupsPanel.animate().translationX(0f).setDuration(360).setInterpolator(ease).withEndAction(null).start()
+        groupsScrim.visibility = View.VISIBLE
+        groupsScrim.animate().alpha(1f).setDuration(300).setInterpolator(ease).withEndAction(null).start()
+        // каналы «отступают вглубь» — как экран под шторкой в iOS
+        channelsCol.pivotX = channelsCol.width.toFloat(); channelsCol.pivotY = channelsCol.height / 2f
+        channelsCol.animate().translationX(dp(10)).scaleX(0.96f).scaleY(0.96f).setDuration(360).setInterpolator(ease).start()
+        groupChevron.animate().rotation(180f).setDuration(360).setInterpolator(ease).start()
+        groupsView.setSelection(currentGroup)
+        groupsView.requestFocus()
+    }
+
+    private fun closeGroups(focusChannels: Boolean = true, animateList: Boolean = false) {
+        if (!groupsOpen) { if (focusChannels) channelsView.requestFocus(); return }
+        groupsOpen = false
+        val w = (groupsPanel.width.takeIf { it > 0 } ?: dp(330).toInt()).toFloat()
+        listOf(groupsPanel, groupsScrim, channelsCol, groupChevron).forEach { it.animate().cancel() }
+        groupsPanel.animate().translationX(-w).setDuration(280).setInterpolator(ease)
+            .withEndAction { if (!groupsOpen) groupsPanel.visibility = View.INVISIBLE }.start()
+        groupsScrim.animate().alpha(0f).setDuration(240).setInterpolator(ease)
+            .withEndAction { if (!groupsOpen) groupsScrim.visibility = View.GONE }.start()
+        channelsCol.animate().translationX(0f).scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(ease).start()
+        groupChevron.animate().rotation(0f).setDuration(320).setInterpolator(ease).start()
+        if (focusChannels) channelsView.requestFocus()
+        if (animateList) channelsView.scheduleLayoutAnimation()
     }
 
     /** Удержали OK (или МЕНЮ) на канале — спросить, добавить ли в избранное. */
@@ -804,7 +897,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (tv.visibility == View.VISIBLE) {
             if (pageSettings.visibility == View.VISIBLE) { showPage(settings = false); channelsView.requestFocus(); return }
-            if (channelsView.hasFocus()) { groupsView.requestFocus(); return }
+            if (groupsOpen) { closeGroups(); return }
         }
         val now = System.currentTimeMillis()
         if (now - backAt < 2000) { super.onBackPressed(); return }
