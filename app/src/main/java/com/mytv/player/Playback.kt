@@ -10,6 +10,26 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+
+/** Настройки плеера (вкладка «Настройки» → «Плеер»). */
+object PlayerPrefs {
+    const val DEC_AUTO = 0; const val DEC_HW = 1; const val DEC_SW = 2
+    const val BUF_SMALL = 0; const val BUF_NORMAL = 1; const val BUF_LARGE = 2
+
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("player", Context.MODE_PRIVATE)
+
+    fun decoder(ctx: Context) = sp(ctx).getInt("decoder", DEC_AUTO)
+    fun setDecoder(ctx: Context, v: Int) = sp(ctx).edit().putInt("decoder", v).apply()
+    fun buffer(ctx: Context) = sp(ctx).getInt("buffer", BUF_NORMAL)
+    fun setBuffer(ctx: Context, v: Int) = sp(ctx).edit().putInt("buffer", v).apply()
+    /** Подстройка частоты экрана под видео (25/50 Гц и т.п.) — плавнее движение, без рывков. */
+    fun afr(ctx: Context) = sp(ctx).getBoolean("afr", false)
+    fun setAfr(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("afr", v).apply()
+    /** Режим экрана: 0 — вписать, 1 — заполнить (обрезать края), 2 — растянуть. */
+    fun aspect(ctx: Context) = sp(ctx).getInt("aspect", 0)
+    fun setAspect(ctx: Context, v: Int) = sp(ctx).edit().putInt("aspect", v).apply()
+}
 
 /** Запуск канала в плеере с заголовками из плейлиста (User-Agent, Referer). */
 @UnstableApi
@@ -19,12 +39,17 @@ object Playback {
      * чтобы UHD-каналы не нагружали приставку ради картинки размером с открытку.
      */
     fun create(ctx: Context, preview: Boolean = false): ExoPlayer {
-        // Если основной (аппаратный) декодер не справился — пробуем другой, а не падаем.
-        // Медленные программные декодеры Google — в конец списка: если у устройства есть другой
-        // (аппаратный или, как в BlueStacks, FFmpeg), берём его. Иначе UHD не успевает декодироваться.
+        // Порядок декодеров видео:
+        //  авто/аппаратный — медленные программные декодеры Google в конец (у устройства обычно есть быстрее);
+        //  программный     — наоборот, сначала программный (помогает, если у приставки «кривой» аппаратный декодер:
+        //                    зелёный экран, нет картинки, рассыпается изображение).
+        val mode = PlayerPrefs.decoder(ctx)
         val codecs = MediaCodecSelector { mime, secure, tunneling ->
-            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).sortedBy { if (slow(it.name)) 1 else 0 }
+            val list = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+            if (mode == PlayerPrefs.DEC_SW && mime.startsWith("video/")) list.sortedBy { if (slow(it.name)) 0 else 1 }
+            else list.sortedBy { if (slow(it.name)) 1 else 0 }
         }
+        // Если выбранный декодер не запустился — пробуем следующий, а не показываем ошибку.
         val renderers = DefaultRenderersFactory(ctx)
             .setMediaCodecSelector(codecs)
             .setEnableDecoderFallback(true)
@@ -37,15 +62,17 @@ object Playback {
             })
         }
 
-        // Ограничиваем память под буфер. По умолчанию плеер может занять ~130 МБ —
-        // на 4K-потоке с большим битрейтом это переполняет память приставки и приложение вылетает.
+        // Буфер: малый — каналы включаются быстрее; большой — стабильнее на плохом интернете.
+        // Память под буфер ограничена всегда: иначе на 4K-потоке приложение вылетает.
+        val buf = if (preview) PlayerPrefs.BUF_SMALL else PlayerPrefs.buffer(ctx)
+        val (minMs, maxMs, startMs, rebufMs, mb) = when (buf) {
+            PlayerPrefs.BUF_SMALL -> listOf(8_000, 20_000, 1_000, 2_500, if (preview) 24 else 48)
+            PlayerPrefs.BUF_LARGE -> listOf(30_000, 60_000, 3_000, 6_000, 96)
+            else -> listOf(15_000, 30_000, 2_000, 4_000, 64)
+        }
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                15_000,  // минимум в буфере
-                30_000,  // максимум в буфере
-                2_000,   // сколько набрать перед стартом
-                4_000)   // сколько набрать после подвисания
-            .setTargetBufferBytes(if (preview) 24 * 1024 * 1024 else 64 * 1024 * 1024)
+            .setBufferDurationsMs(minMs, maxMs, startMs, rebufMs)
+            .setTargetBufferBytes(mb * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
 
@@ -66,9 +93,13 @@ object Playback {
     fun play(ctx: Context, p: ExoPlayer, ch: Channel, url: String = ch.url) {
         val http = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(15_000)
             .setUserAgent(ch.userAgent.ifEmpty { "Pro-TV/${BuildConfig.VERSION_NAME}" })
         if (ch.referrer.isNotEmpty()) http.setDefaultRequestProperties(mapOf("Referer" to ch.referrer))
+        // Сбой загрузки куска видео — несколько повторов, прежде чем считать это ошибкой.
         val source = DefaultMediaSourceFactory(ctx).setDataSourceFactory(http)
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
             .createMediaSource(MediaItem.fromUri(url))
         p.setMediaSource(source)
         p.prepare()

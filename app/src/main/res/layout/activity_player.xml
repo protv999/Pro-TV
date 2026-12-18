@@ -168,6 +168,24 @@
                 style="@style/OsdButton"
                 android:text="@string/osd_live" />
 
+            <!-- Звуковая дорожка и качество — только если у канала их несколько -->
+            <Button
+                android:id="@+id/btn_audio"
+                style="@style/OsdButton"
+                android:text="@string/osd_audio"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btn_quality"
+                style="@style/OsdButton"
+                android:text="@string/osd_quality"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btn_aspect"
+                style="@style/OsdButton"
+                android:text="@string/aspect_fit" />
+
             <TextView
                 android:id="@+id/osd_hint"
                 android:layout_width="0dp"
@@ -175,6 +193,8 @@
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:gravity="end"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="@string/osd_hint"
                 android:textColor="@color/muted"
                 android:textSize="13sp" />

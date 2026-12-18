@@ -264,6 +264,27 @@
                 <TextView style="@style/SettingLabel" android:text="@string/set_epg" />
                 <TextView android:id="@+id/set_epg" style="@style/SettingValue" />
 
+                <TextView style="@style/SettingLabel" android:text="@string/set_player" />
+                <Button
+                    android:id="@+id/set_decoder"
+                    style="@style/TvButton"
+                    android:layout_marginTop="8dp" />
+                <Button
+                    android:id="@+id/set_buffer"
+                    style="@style/TvButton"
+                    android:layout_marginTop="8dp" />
+                <Button
+                    android:id="@+id/set_afr"
+                    style="@style/TvButton"
+                    android:layout_marginTop="8dp" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/set_player_hint"
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
                 <TextView style="@style/SettingLabel" android:text="@string/set_version" />
                 <TextView android:id="@+id/set_version" style="@style/SettingValue" />
 

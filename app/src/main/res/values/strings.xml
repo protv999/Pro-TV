@@ -69,4 +69,25 @@
     <string name="btn_reload">Обновить плейлист</string>
     <string name="reloaded">Плейлист обновлён</string>
     <string name="exit_again">Нажмите НАЗАД ещё раз для выхода</string>
+    <!-- Стабильность и настройки плеера -->
+    <string name="reconnecting">Нет сигнала — переподключаюсь…</string>
+    <string name="reconnecting_ch">Канал «%s» не отвечает — переподключаюсь…</string>
+    <string name="osd_audio">♪ Звук</string>
+    <string name="osd_quality">Качество</string>
+    <string name="aspect_fit">Экран: вписать</string>
+    <string name="aspect_zoom">Экран: заполнить</string>
+    <string name="aspect_fill">Экран: растянуть</string>
+    <string name="pick_audio">Звуковая дорожка</string>
+    <string name="pick_quality">Качество видео</string>
+    <string name="quality_auto">Авто (по скорости интернета)</string>
+    <string name="track_n">Дорожка %d</string>
+    <string name="set_player">Плеер</string>
+    <string name="set_decoder_hw">Декодер видео: аппаратный (рекомендуется)</string>
+    <string name="set_decoder_sw">Декодер видео: программный</string>
+    <string name="set_buffer_small">Буфер: малый — каналы включаются быстрее</string>
+    <string name="set_buffer_normal">Буфер: обычный</string>
+    <string name="set_buffer_large">Буфер: большой — для медленного интернета</string>
+    <string name="set_afr_on">Подстройка частоты экрана под видео: вкл</string>
+    <string name="set_afr_off">Подстройка частоты экрана под видео: выкл</string>
+    <string name="set_player_hint">Если каналы зависают или нет картинки/звука — попробуйте другой декодер. Если часто подгружается — увеличьте буфер. Подстройка частоты убирает рывки при движении на телевизорах, которые это умеют.</string>
 </resources>

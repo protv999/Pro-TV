@@ -124,6 +124,18 @@ class MainActivity : Activity() {
         tabTv.setOnClickListener { showPage(settings = false) }
         tabSettings.setOnClickListener { showPage(settings = true) }
         findViewById<View>(R.id.btn_reload).setOnClickListener { forceReload() }
+        // настройки плеера: нажатие переключает значение
+        findViewById<View>(R.id.set_decoder).setOnClickListener {
+            PlayerPrefs.setDecoder(this, if (PlayerPrefs.decoder(this) == PlayerPrefs.DEC_SW) PlayerPrefs.DEC_AUTO else PlayerPrefs.DEC_SW)
+            updatePlayerSettings(); restartPreview()
+        }
+        findViewById<View>(R.id.set_buffer).setOnClickListener {
+            PlayerPrefs.setBuffer(this, (PlayerPrefs.buffer(this) + 1) % 3); updatePlayerSettings()
+        }
+        findViewById<View>(R.id.set_afr).setOnClickListener {
+            PlayerPrefs.setAfr(this, !PlayerPrefs.afr(this)); updatePlayerSettings()
+        }
+        updatePlayerSettings()
         findViewById<TextView>(R.id.set_version).text = BuildConfig.VERSION_NAME
 
         Playlist.lastUrl = Playlist.readLast(this)
@@ -132,20 +144,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        player = Playback.create(this, preview = true).also { p ->
-            p.volume = 1f
-            p.addListener(object : Player.Listener {
-                override fun onPlaybackStateChanged(state: Int) = updateNowStatus()
-                override fun onPlayerError(error: PlaybackException) {
-                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-                        // эфир «уехал» (подвисла сеть) — догоняем, а не показываем ошибку
-                        p.seekToDefaultPosition(); p.prepare(); return
-                    }
-                    nowStatus.text = getString(R.string.play_error, previewChannel?.name ?: "")
-                }
-            })
-            preview.player = p
-        }
+        onStartPlayer()
         if (tv.visibility == View.VISIBLE) {
             val ch = Playlist.channels.firstOrNull { it.url == Playlist.lastUrl } ?: previewChannel
             previewChannel = null
@@ -156,11 +155,62 @@ class MainActivity : Activity() {
         main.post(ticker)
     }
 
+    private val previewRetry = Runnable { val p = player; val ch = previewChannel; if (p != null && ch != null) Playback.play(this, p, ch) }
+
+    private fun onStartPlayer() {
+        player = Playback.create(this, preview = true).also { p ->
+            p.volume = 1f
+            p.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY) previewRetries = 0
+                    updateNowStatus()
+                }
+                override fun onPlayerError(error: PlaybackException) {
+                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                        // эфир «уехал» (подвисла сеть) — догоняем, а не показываем ошибку
+                        p.seekToDefaultPosition(); p.prepare(); return
+                    }
+                    // обрыв — несколько попыток переподключиться (через 2, 4, 8 с)
+                    if (previewRetries < 3) {
+                        val delay = 2000L shl previewRetries
+                        previewRetries++
+                        nowStatus.text = getString(R.string.reconnecting)
+                        main.removeCallbacks(previewRetry)
+                        main.postDelayed(previewRetry, delay)
+                        return
+                    }
+                    nowStatus.text = getString(R.string.play_error, previewChannel?.name ?: "")
+                }
+            })
+            preview.player = p
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         main.removeCallbacksAndMessages(null)
         if (Epg.onUpdate === epgListener) Epg.onUpdate = null
         releasePreview()
+    }
+
+    private var previewRetries = 0
+
+    private fun updatePlayerSettings() {
+        findViewById<TextView>(R.id.set_decoder).setText(if (PlayerPrefs.decoder(this) == PlayerPrefs.DEC_SW) R.string.set_decoder_sw else R.string.set_decoder_hw)
+        findViewById<TextView>(R.id.set_buffer).setText(when (PlayerPrefs.buffer(this)) {
+            PlayerPrefs.BUF_SMALL -> R.string.set_buffer_small
+            PlayerPrefs.BUF_LARGE -> R.string.set_buffer_large
+            else -> R.string.set_buffer_normal
+        })
+        findViewById<TextView>(R.id.set_afr).setText(if (PlayerPrefs.afr(this)) R.string.set_afr_on else R.string.set_afr_off)
+    }
+
+    /** Декодер сменился — пересоздать плеер окошка, чтобы он взял новый. */
+    private fun restartPreview() {
+        val ch = previewChannel
+        releasePreview()
+        onStartPlayer()
+        if (ch != null && tv.visibility == View.VISIBLE) { previewChannel = null; playPreview(ch) }
     }
 
     private fun releasePreview() {
@@ -527,7 +577,7 @@ class MainActivity : Activity() {
         nowName.text = "${ch.number}. ${ch.name}"
         nowGroup.text = ch.group
         // тот же поток уже играет (например, плейлист обновился) — только обновляем подписи
-        if (!same) Playback.play(this, p, ch)
+        if (!same) { previewRetries = 0; main.removeCallbacks(previewRetry); Playback.play(this, p, ch) }
         updateNowStatus()
         updateEpgInfo()
         markPlaying()

@@ -1,6 +1,8 @@
 package com.mytv.player
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +21,9 @@ import android.widget.Toast
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -37,6 +42,12 @@ import java.util.Locale
  *   ▼ на панели     — кнопки: −30 с, пауза, +30 с, телепрограмма, в эфир
  *   МЕНЮ / GUIDE   — телепрограмма канала: выберите прошедшую передачу, чтобы посмотреть её из архива
  *   ⏯ ⏪ ⏩         — медиа-кнопки пульта
+ *
+ * Стабильность:
+ *   - обрыв или ошибка потока — автоматическое переподключение (1, 2, 4, 8, 15, 30 с и дальше каждые 30 с);
+ *   - поток «завис» на загрузке дольше 15 с — перезапуск с текущего места эфира;
+ *   - быстрое листание ▲▼ — канал включается, только когда остановились (не грузим каждый промежуточный);
+ *   - выбор звуковой дорожки и качества, режим экрана, подстройка частоты экрана под видео (в настройках).
  * На телефоне: касание — панель, ползунок можно тянуть пальцем.
  */
 @UnstableApi
@@ -67,6 +78,9 @@ class PlayerActivity : Activity() {
     private lateinit var btnPause: Button
     private lateinit var btnFwd: Button
     private lateinit var btnLive: Button
+    private lateinit var btnAudio: Button
+    private lateinit var btnQuality: Button
+    private lateinit var btnAspect: Button
     private lateinit var guide: View
     private lateinit var guideList: ListView
     private lateinit var guideTitle: TextView
@@ -85,6 +99,18 @@ class PlayerActivity : Activity() {
     private var scrub: Long? = null
     private var noSeekToastAt = 0L
     private var guideItems: List<Programme> = emptyList()
+    /** Сколько раз подряд переподключались (сбрасывается, когда картинка пошла). */
+    private var retries = 0
+    private val reconnect = Runnable { reload() }
+    /** Загрузка «зависла» — перезапускаем поток. */
+    private val stallCheck = Runnable {
+        val p = player
+        if (p != null && p.playbackState == Player.STATE_BUFFERING && p.playWhenReady) {
+            showStatus(getString(R.string.reconnecting)); retries = maxOf(retries, 1); reload()
+        }
+    }
+    /** Быстрое листание каналов: включаем, когда пользователь остановился. */
+    private val zap = Runnable { playChannel(showName = false) }
     /** Клавиша, нажатие которой обработали сами — её отпускание тоже съедаем. */
     private var eaten = -1
 
@@ -127,6 +153,9 @@ class PlayerActivity : Activity() {
         btnPause = findViewById(R.id.btn_pause)
         btnFwd = findViewById(R.id.btn_fwd)
         btnLive = findViewById(R.id.btn_live)
+        btnAudio = findViewById(R.id.btn_audio)
+        btnQuality = findViewById(R.id.btn_quality)
+        btnAspect = findViewById(R.id.btn_aspect)
         guide = findViewById(R.id.guide)
         guideList = findViewById(R.id.guide_list)
         guideTitle = findViewById(R.id.guide_title)
@@ -149,6 +178,10 @@ class PlayerActivity : Activity() {
         btnPause.setOnClickListener { togglePause(); keepOsd() }
         btnLive.setOnClickListener { goLive(); keepOsd() }
         findViewById<View>(R.id.btn_guide).setOnClickListener { showGuide() }
+        btnAudio.setOnClickListener { chooseTrack(C.TRACK_TYPE_AUDIO) }
+        btnQuality.setOnClickListener { chooseTrack(C.TRACK_TYPE_VIDEO) }
+        btnAspect.setOnClickListener { PlayerPrefs.setAspect(this, (PlayerPrefs.aspect(this) + 1) % 3); applyAspect(); keepOsd() }
+        applyAspect()
         timeline.setOnClickListener { togglePause(); keepOsd() }
         timeline.onScrub = { t, done ->
             if (canSeek()) {
@@ -169,18 +202,29 @@ class PlayerActivity : Activity() {
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-                    // долго стояли на паузе — эфир «уехал», догоняем
+                    // долго стояли на паузе или подвисла сеть — эфир «уехал», догоняем
                     p.seekToDefaultPosition(); p.prepare(); return
                 }
-                if (archive) {
+                if (archive && retries >= 2) {
                     toast(getString(R.string.archive_error))
                     goLive(); return
                 }
-                title.animate().cancel()
-                title.text = getString(R.string.play_error, current().name)
-                title.alpha = 1f
+                // обрыв — переподключаемся сами, с растущей паузой
+                val delays = longArrayOf(1000, 2000, 4000, 8000, 15000, 30000)
+                val delay = delays[minOf(retries, delays.size - 1)]
+                retries++
+                showStatus(if (retries <= 2) getString(R.string.reconnecting) else getString(R.string.reconnecting_ch, current().name))
+                handler.removeCallbacks(reconnect)
+                handler.postDelayed(reconnect, delay)
             }
+            override fun onTracksChanged(tracks: Tracks) { updateTrackButtons(); applyAfr() }
             override fun onPlaybackStateChanged(state: Int) {
+                handler.removeCallbacks(stallCheck)
+                if (state == Player.STATE_READY) {
+                    if (retries > 0) { retries = 0; title.animate().alpha(0f).setDuration(500).start() }
+                } else if (state == Player.STATE_BUFFERING && p.playWhenReady) {
+                    handler.postDelayed(stallCheck, 15_000L)
+                }
                 // запись закончилась — продолжаем со следующего момента (или возвращаемся в эфир)
                 if (state == Player.STATE_ENDED && archive) {
                     val d = p.duration
@@ -214,6 +258,7 @@ class PlayerActivity : Activity() {
         playerView.player = null
         player?.release()
         player = null
+        resetAfr()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -230,6 +275,11 @@ class PlayerActivity : Activity() {
         val ch = current()
         Playlist.saveLast(this, ch)
         archive = false; pausedAt = 0; scrub = null; timeline.target = null
+        retries = 0
+        handler.removeCallbacks(reconnect); handler.removeCallbacks(stallCheck); handler.removeCallbacks(zap)
+        // выбор дорожки/качества относился к прошлому каналу
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO).clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
         Playback.play(this, p, ch)
         pauseBadge.visibility = View.GONE
         if (showName) showTitle("${ch.number}. ${ch.name}")
@@ -251,6 +301,7 @@ class PlayerActivity : Activity() {
         var end = minOf(now, if (prog != null) maxOf(prog.stop, t + 30 * MIN) else t + 120 * MIN)
         if (end - t < MIN) end = now
         archive = true; archStart = t; pausedAt = 0
+        handler.removeCallbacks(reconnect); handler.removeCallbacks(stallCheck)
         Playback.play(this, p, ch, Catchup.url(ch, t, end, now))
         pauseBadge.visibility = View.GONE
         updateOsd()
@@ -349,7 +400,120 @@ class PlayerActivity : Activity() {
         val n = list.size
         if (n == 0) return
         index = (index + delta + n) % n
-        playChannel()
+        // листаем быстро — название показываем сразу, а включаем канал, когда остановились
+        val ch = current()
+        showTitle("${ch.number}. ${ch.name}")
+        handler.removeCallbacks(zap)
+        handler.postDelayed(zap, 400)
+    }
+
+    /** Перезапуск потока после обрыва: эфир — с края эфира, архив — с того же места. */
+    private fun reload() {
+        val p = player ?: return
+        handler.removeCallbacks(stallCheck)
+        when {
+            archive -> startArchive(position())
+            isVod() -> { val pos = p.currentPosition; p.prepare(); p.seekTo(pos); p.play() }
+            else -> Playback.play(this, p, current())
+        }
+    }
+
+    /** Сообщение поверх видео, которое не исчезает само (пока идёт переподключение). */
+    private fun showStatus(text: String) {
+        title.animate().cancel()
+        title.text = text
+        title.alpha = 1f
+    }
+
+    // ---------- звук, качество, экран ----------
+
+    private fun applyAspect() {
+        val a = PlayerPrefs.aspect(this)
+        playerView.resizeMode = when (a) {
+            1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        btnAspect.setText(when (a) { 1 -> R.string.aspect_zoom; 2 -> R.string.aspect_fill; else -> R.string.aspect_fit })
+    }
+
+    private fun tracksOf(type: Int): List<Pair<Tracks.Group, Int>> {
+        val p = player ?: return emptyList()
+        return p.currentTracks.groups.filter { it.type == type }
+            .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
+    }
+
+    private fun updateTrackButtons() {
+        val audio = tracksOf(C.TRACK_TYPE_AUDIO).size > 1
+        val video = tracksOf(C.TRACK_TYPE_VIDEO).size > 1
+        btnAudio.visibility = if (audio) View.VISIBLE else View.GONE
+        btnQuality.visibility = if (video) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.osd_hint).visibility = if (audio || video) View.GONE else View.VISIBLE
+    }
+
+    private fun trackLabel(type: Int, g: Tracks.Group, i: Int, n: Int): String {
+        val f = g.getTrackFormat(i)
+        return if (type == C.TRACK_TYPE_VIDEO) {
+            val h = if (f.height > 0) "${f.height}p" else getString(R.string.track_n, n)
+            if (f.bitrate > 0) "$h · ${String.format(Locale.getDefault(), "%.1f", f.bitrate / 1_000_000f)} Мбит/с" else h
+        } else {
+            val lang = f.language?.takeIf { it.isNotEmpty() && it != "und" }
+                ?.let { Locale(it).getDisplayLanguage(Locale.getDefault()).replaceFirstChar { c -> c.uppercase() } }
+            val name = f.label ?: lang ?: getString(R.string.track_n, n)
+            val chs = when (f.channelCount) { 6 -> " · 5.1"; 8 -> " · 7.1"; 2 -> " · стерео"; 1 -> " · моно"; else -> "" }
+            name + chs
+        }
+    }
+
+    private fun chooseTrack(type: Int) {
+        val p = player ?: return
+        var items = tracksOf(type)
+        if (type == C.TRACK_TYPE_VIDEO) items = items.sortedByDescending { it.first.getTrackFormat(it.second).height }
+        if (items.isEmpty()) return
+        val video = type == C.TRACK_TYPE_VIDEO
+        val labels = ArrayList<String>()
+        if (video) labels += getString(R.string.quality_auto)
+        items.forEachIndexed { k, (g, i) -> labels += trackLabel(type, g, i, k + 1) }
+        val overridden = p.trackSelectionParameters.overrides.values.any { it.type == type }
+        var checked = items.indexOfFirst { (g, i) -> g.isTrackSelected(i) }
+        if (video) checked = if (overridden && checked >= 0) checked + 1 else 0
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (video) R.string.pick_quality else R.string.pick_audio)
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { d, w ->
+                val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
+                val k = if (video) w - 1 else w
+                if (k >= 0) { val (g, i) = items[k]; b.setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)) }
+                p.trackSelectionParameters = b.build()
+                d.dismiss()
+                keepOsd()
+            }
+            .show()
+    }
+
+    // ---------- подстройка частоты экрана (AFR) ----------
+
+    /** Переключить экран на частоту, кратную частоте кадров видео (25 → 50 Гц, 29.97 → 59.94 Гц): без рывков. */
+    private fun applyAfr() {
+        if (Build.VERSION.SDK_INT < 23 || !PlayerPrefs.afr(this)) return
+        val fps = player?.videoFormat?.frameRate ?: return
+        if (fps < 10f) return
+        @Suppress("DEPRECATION") val d = windowManager.defaultDisplay
+        val cur = d.mode
+        fun err(m: android.view.Display.Mode): Float { val r = m.refreshRate / fps; return Math.abs(r - Math.round(r)) }
+        val best = d.supportedModes
+            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+            .filter { Math.round(it.refreshRate / fps) >= 1 && err(it) < 0.01f }
+            .sortedWith(compareBy<android.view.Display.Mode>({ err(it) }, { -it.refreshRate }))
+            .firstOrNull() ?: return
+        if (window.attributes.preferredDisplayModeId != best.modeId) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+        }
+    }
+
+    private fun resetAfr() {
+        if (Build.VERSION.SDK_INT >= 23 && window.attributes.preferredDisplayModeId != 0) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
+        }
     }
 
     // ---------- панель ----------
