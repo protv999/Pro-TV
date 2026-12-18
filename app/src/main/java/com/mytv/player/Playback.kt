@@ -7,6 +7,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 
@@ -19,7 +20,14 @@ object Playback {
      */
     fun create(ctx: Context, preview: Boolean = false): ExoPlayer {
         // Если основной (аппаратный) декодер не справился — пробуем другой, а не падаем.
-        val renderers = DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)
+        // Медленные программные декодеры Google — в конец списка: если у устройства есть другой
+        // (аппаратный или, как в BlueStacks, FFmpeg), берём его. Иначе UHD не успевает декодироваться.
+        val codecs = MediaCodecSelector { mime, secure, tunneling ->
+            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).sortedBy { if (slow(it.name)) 1 else 0 }
+        }
+        val renderers = DefaultRenderersFactory(ctx)
+            .setMediaCodecSelector(codecs)
+            .setEnableDecoderFallback(true)
 
         // Качество не больше, чем умеет экран и декодер приставки.
         val selector = DefaultTrackSelector(ctx).apply {
@@ -47,6 +55,11 @@ object Playback {
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .build()
+    }
+
+    private fun slow(name: String): Boolean {
+        val n = name.lowercase()
+        return n.startsWith("omx.google.") || n.startsWith("c2.android.") || n.startsWith("c2.google.")
     }
 
     /** [url] — прямой эфир канала или ссылка на архив (см. [Catchup]). */

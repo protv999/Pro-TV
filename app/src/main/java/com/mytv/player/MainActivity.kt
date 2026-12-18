@@ -137,6 +137,10 @@ class MainActivity : Activity() {
             p.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) = updateNowStatus()
                 override fun onPlayerError(error: PlaybackException) {
+                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                        // эфир «уехал» (подвисла сеть) — догоняем, а не показываем ошибку
+                        p.seekToDefaultPosition(); p.prepare(); return
+                    }
                     nowStatus.text = getString(R.string.play_error, previewChannel?.name ?: "")
                 }
             })
