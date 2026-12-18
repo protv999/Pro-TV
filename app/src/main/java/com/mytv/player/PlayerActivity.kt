@@ -156,6 +156,7 @@ class PlayerActivity : Activity() {
         btnAudio = findViewById(R.id.btn_audio)
         btnQuality = findViewById(R.id.btn_quality)
         btnAspect = findViewById(R.id.btn_aspect)
+        listOf(btnBack, btnPause, btnFwd, btnLive, btnAudio, btnQuality, btnAspect, findViewById(R.id.btn_guide)).forEach { tintIcons(it) }
         guide = findViewById(R.id.guide)
         guideList = findViewById(R.id.guide_list)
         guideTitle = findViewById(R.id.guide_title)
@@ -538,6 +539,13 @@ class PlayerActivity : Activity() {
 
     private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
 
+    /** Значок на кнопке меняет цвет вместе с текстом (тёмный на белой кнопке под фокусом). «В эфир» — красная точка. */
+    private fun tintIcons(b: Button) {
+        if (b.id == R.id.btn_live) return
+        @Suppress("DEPRECATION") val colors = resources.getColorStateList(R.color.osd_btn_text)
+        b.compoundDrawablesRelative.forEach { it?.mutate()?.setTintList(colors) }
+    }
+
     private fun updateOsd() {
         if (osd.visibility != View.VISIBLE) return
         val p = player ?: return
@@ -558,6 +566,8 @@ class PlayerActivity : Activity() {
         osdMode.setBackgroundResource(if (archive || paused) R.drawable.pill_archive else R.drawable.pill_live)
         osdMode.visibility = if (vod && !paused) View.GONE else View.VISIBLE
         btnPause.setText(if (paused) R.string.osd_play else R.string.osd_pause)
+        btnPause.setCompoundDrawablesRelativeWithIntrinsicBounds(if (paused) R.drawable.ic_play else R.drawable.ic_pause, 0, 0, 0)
+        tintIcons(btnPause)
         btnLive.visibility = if (archive || paused) View.VISIBLE else View.GONE
         val seekable = canSeek()
         btnBack.visibility = if (seekable) View.VISIBLE else View.GONE
@@ -655,7 +665,7 @@ class PlayerActivity : Activity() {
             val ch = current()
             val now = System.currentTimeMillis()
             val watching = prog.isNow(position()) && (archive || pausedAt > 0)
-            v.findViewById<TextView>(R.id.p_time).text = DateFormat.getTimeFormat(this@PlayerActivity).format(Date(prog.start))
+            v.findViewById<TextView>(R.id.p_time).text = clockFmt.format(Date(prog.start))
             v.findViewById<TextView>(R.id.p_day).text = dayLabel(prog.start)
             v.findViewById<TextView>(R.id.p_title).apply {
                 text = prog.title

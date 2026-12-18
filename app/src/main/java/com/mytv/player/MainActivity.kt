@@ -64,6 +64,9 @@ class MainActivity : Activity() {
     private var epgBar: android.widget.ProgressBar? = null
     private val epgListener: () -> Unit = { updateEpgInfo(); updateSettings(); (channelsView.adapter as? BaseAdapter)?.notifyDataSetChanged() }
 
+    /** Время всегда в 24-часовом виде: 07:30, 22:15. */
+    private val hhmm = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+
     private var player: ExoPlayer? = null
     private var previewChannel: Channel? = null
 
@@ -224,7 +227,7 @@ class MainActivity : Activity() {
     private val ticker = object : Runnable {
         var n = 0
         override fun run() {
-            clock.text = DateFormat.getTimeFormat(this@MainActivity).format(Date())
+            clock.text = hhmm.format(Date())
             if (n % 6 == 0 && tv.visibility == View.VISIBLE) updateEpgInfo()
             // на экране кода — каждые 10 секунд, при просмотре — раз в 5 минут
             // (бесплатный Cloudflare: 100 000 запросов в сутки на всех)
@@ -344,7 +347,7 @@ class MainActivity : Activity() {
     private fun updateSettings() {
         val f = Playlist.file(this)
         val date = if (f.exists()) DateFormat.getDateFormat(this).format(Date(f.lastModified())) + " " +
-            DateFormat.getTimeFormat(this).format(Date(f.lastModified())) else "—"
+            hhmm.format(Date(f.lastModified())) else "—"
         findViewById<TextView>(R.id.set_playlist).text = getString(R.string.set_playlist_value, Playlist.channels.size, date)
         findViewById<TextView>(R.id.set_epg).text = when {
             Epg.loading && Epg.updatedAt == 0L -> getString(R.string.epg_loading)
@@ -352,7 +355,7 @@ class MainActivity : Activity() {
             Epg.updatedAt == 0L && Epg.lastError != null -> getString(R.string.epg_error, Epg.lastError)
             Epg.updatedAt == 0L -> getString(R.string.epg_loading)
             else -> getString(R.string.epg_value, Epg.channelsWithEpg, Playlist.channels.size,
-                DateFormat.getTimeFormat(this).format(Date(Epg.updatedAt))) +
+                hhmm.format(Date(Epg.updatedAt))) +
                 (if (Epg.loading) " · " + getString(R.string.epg_loading) else "")
         }
     }
@@ -380,7 +383,7 @@ class MainActivity : Activity() {
             epgKey = key
             epgList.removeAllViews()
             epgBar = null
-            val tf = DateFormat.getTimeFormat(this)
+            val tf = hhmm
             val d = resources.displayMetrics.density
             val end = minOf(list.size, i + 40)
             // Ширина колонки времени — по самому широкому времени (например «22:59» или «10:59 PM»).
@@ -493,8 +496,17 @@ class MainActivity : Activity() {
             override fun getItemId(p: Int) = p.toLong()
             override fun getView(p: Int, convert: View?, parent: ViewGroup): View {
                 val v = convert ?: LayoutInflater.from(parent.context).inflate(R.layout.item_group, parent, false)
-                v.findViewById<TextView>(R.id.g_name).text = groups[p].title
-                v.findViewById<TextView>(R.id.g_count).text = countOf(groups[p])
+                val g = groups[p]
+                v.findViewById<TextView>(R.id.g_name).text = g.title
+                v.findViewById<TextView>(R.id.g_count).text = countOf(g)
+                val icon = v.findViewById<ImageView>(R.id.g_icon)
+                icon.setImageResource(when (g) {
+                    is Group.Search -> R.drawable.ic_search
+                    is Group.All -> R.drawable.ic_apps
+                    is Group.Fav -> R.drawable.ic_star
+                    is Group.Named -> R.drawable.ic_folder
+                })
+                @Suppress("DEPRECATION") icon.setColorFilter(resources.getColor(if (g is Group.Fav) R.color.accent2 else R.color.muted))
                 return v
             }
         }
@@ -518,9 +530,11 @@ class MainActivity : Activity() {
                 val ch = shown[p]
                 v.findViewById<TextView>(R.id.number).text = ch.number.toString()
                 v.findViewById<TextView>(R.id.name).text = ch.name
-                v.findViewById<TextView>(R.id.fav).visibility = if (ch.url in favs) View.VISIBLE else View.GONE
-                v.findViewById<TextView>(R.id.arch).visibility = if (ch.hasArchive) View.VISIBLE else View.GONE
-                Logos.load(v.findViewById<ImageView>(R.id.logo), ch.logo)
+                v.findViewById<View>(R.id.fav).visibility = if (ch.url in favs) View.VISIBLE else View.GONE
+                v.findViewById<View>(R.id.arch).visibility = if (ch.hasArchive) View.VISIBLE else View.GONE
+                val letter = v.findViewById<TextView>(R.id.logo_letter)
+                letter.text = ch.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: ""
+                Logos.load(v.findViewById<ImageView>(R.id.logo), ch.logo, letter)
                 return v
             }
         }

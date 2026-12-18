@@ -2,12 +2,14 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
+    android:defaultFocusHighlightEnabled="false"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000">
 
     <androidx.media3.ui.PlayerView
         android:id="@+id/player_view"
+        android:defaultFocusHighlightEnabled="false"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:focusable="false"
@@ -20,22 +22,22 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_margin="32dp"
-        android:background="#B3000000"
-        android:padding="12dp"
+        android:background="@drawable/title_bg"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="12dp"
         android:textColor="#FFFFFF"
         android:textSize="22sp" />
 
     <!-- Значок паузы по центру -->
-    <TextView
+    <ImageView
         android:id="@+id/pause_badge"
         android:layout_width="96dp"
         android:layout_height="96dp"
         android:layout_gravity="center"
         android:background="@drawable/pause_circle"
-        android:gravity="center"
-        android:text="❚❚"
-        android:textColor="#FFFFFF"
-        android:textSize="34sp"
+        android:importantForAccessibility="no"
+        android:padding="26dp"
+        android:src="@drawable/ic_pause"
         android:visibility="gone" />
 
     <!-- ===== Панель управления (OSD) ===== -->
@@ -128,6 +130,7 @@
 
         <com.mytv.player.TimelineView
             android:id="@+id/timeline"
+            android:defaultFocusHighlightEnabled="false"
             android:layout_width="match_parent"
             android:layout_height="64dp"
             android:layout_marginTop="6dp"
@@ -145,45 +148,52 @@
             <Button
                 android:id="@+id/btn_back"
                 style="@style/OsdButton"
+                android:drawableStart="@drawable/ic_rewind"
                 android:text="@string/osd_back" />
 
             <Button
                 android:id="@+id/btn_pause"
                 style="@style/OsdButton"
-                android:minWidth="140dp"
+                android:drawableStart="@drawable/ic_pause"
                 android:text="@string/osd_pause" />
 
             <Button
                 android:id="@+id/btn_fwd"
                 style="@style/OsdButton"
+                android:drawableStart="@drawable/ic_forward"
                 android:text="@string/osd_fwd" />
 
             <Button
                 android:id="@+id/btn_guide"
                 style="@style/OsdButton"
+                android:drawableStart="@drawable/ic_guide"
                 android:text="@string/osd_guide" />
 
             <Button
                 android:id="@+id/btn_live"
                 style="@style/OsdButton"
+                android:drawableStart="@drawable/ic_live"
                 android:text="@string/osd_live" />
 
             <!-- Звуковая дорожка и качество — только если у канала их несколько -->
             <Button
                 android:id="@+id/btn_audio"
                 style="@style/OsdButton"
+                android:drawableStart="@drawable/ic_audio"
                 android:text="@string/osd_audio"
                 android:visibility="gone" />
 
             <Button
                 android:id="@+id/btn_quality"
                 style="@style/OsdButton"
+                android:drawableStart="@drawable/ic_hd"
                 android:text="@string/osd_quality"
                 android:visibility="gone" />
 
             <Button
                 android:id="@+id/btn_aspect"
                 style="@style/OsdButton"
+                android:drawableStart="@drawable/ic_aspect"
                 android:text="@string/aspect_fit" />
 
             <TextView

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
+import android.view.View
 import android.widget.ImageView
 import java.net.HttpURLConnection
 import java.net.URL
@@ -19,16 +20,21 @@ object Logos {
     private val pool = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
 
-    fun load(view: ImageView, url: String) {
+    /** [fallback] (например, буква названия) виден, пока логотипа нет или он не загрузился. */
+    fun load(view: ImageView, url: String, fallback: View? = null) {
         view.tag = url
+        fallback?.visibility = View.VISIBLE
         if (url.isEmpty() || url in failed) { view.setImageDrawable(null); return }
-        cache.get(url)?.let { view.setImageBitmap(it); return }
+        cache.get(url)?.let { view.setImageBitmap(it); fallback?.visibility = View.INVISIBLE; return }
         view.setImageDrawable(null)
         pool.execute {
             val bmp = try { fetch(url) } catch (_: Exception) { null }
             main.post {
                 if (bmp == null) failed += url else cache.put(url, bmp)
-                if (view.tag == url) view.setImageBitmap(bmp)
+                if (view.tag == url) {
+                    view.setImageBitmap(bmp)
+                    if (bmp != null) fallback?.visibility = View.INVISIBLE
+                }
             }
         }
     }

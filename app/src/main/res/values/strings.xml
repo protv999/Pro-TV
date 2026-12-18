@@ -16,9 +16,9 @@
 
     <string name="groups_title">ТВ · %d</string>
     <string name="channels_title">%1$s · %2$d</string>
-    <string name="g_search">🔍 Поиск</string>
+    <string name="g_search">Поиск</string>
     <string name="g_all">Все каналы</string>
-    <string name="g_fav">★ Избранное</string>
+    <string name="g_fav">Избранное</string>
     <string name="search_result">Поиск: %s</string>
     <string name="search_hint">Название канала</string>
     <string name="search_go">Найти</string>
@@ -27,7 +27,7 @@
     <string name="fav_removed">Убрано из избранного</string>
     <string name="empty_list">Здесь пока пусто</string>
 
-    <string name="hint_tv">▲▼ выбор   ◀▶ колонки   OK — в окне, ещё раз OK — во весь экран   удерж. OK или МЕНЮ — в избранное</string>
+    <string name="hint_tv">▲▼ выбор · ◀▶ колонки · OK — в окне, ещё раз — на весь экран · удерживайте OK — в избранное</string>
     <string name="play_error">Канал «%s» сейчас недоступен</string>
     <string name="buffering">Загрузка канала…</string>
     <string name="playing">В эфире</string>
@@ -42,13 +42,13 @@
     <string name="epg_error">Не удалось загрузить: %s</string>
     <string name="no_epg">Нет телепрограммы</string>
 
-    <string name="osd_back">⏪ 30 с</string>
-    <string name="osd_fwd">30 с ⏩</string>
-    <string name="osd_pause">❚❚ Пауза</string>
-    <string name="osd_play">▶ Смотреть</string>
-    <string name="osd_guide">☰ Телепрограмма</string>
-    <string name="osd_live">● В эфир</string>
-    <string name="osd_hint">◀▶ перемотка   OK пауза   ▲▼ каналы</string>
+    <string name="osd_back">−30 с</string>
+    <string name="osd_fwd">+30 с</string>
+    <string name="osd_pause">Пауза</string>
+    <string name="osd_play">Смотреть</string>
+    <string name="osd_guide">Телепрограмма</string>
+    <string name="osd_live">В эфир</string>
+    <string name="osd_hint">◀▶ перемотка · OK пауза · ▲▼ каналы</string>
     <string name="mode_live">ЭФИР</string>
     <string name="mode_archive">АРХИВ</string>
     <string name="mode_paused">ПАУЗА</string>
@@ -60,7 +60,7 @@
     <string name="guide_sub_noarchive">У канала нет архива</string>
     <string name="guide_empty">Телепрограммы для этого канала нет</string>
     <string name="mark_now">СЕЙЧАС</string>
-    <string name="mark_archive">⟲ АРХИВ</string>
+    <string name="mark_archive">АРХИВ</string>
     <string name="today">сегодня</string>
     <string name="yesterday">вчера</string>
     <string name="tomorrow">завтра</string>
@@ -72,11 +72,11 @@
     <!-- Стабильность и настройки плеера -->
     <string name="reconnecting">Нет сигнала — переподключаюсь…</string>
     <string name="reconnecting_ch">Канал «%s» не отвечает — переподключаюсь…</string>
-    <string name="osd_audio">♪ Звук</string>
+    <string name="osd_audio">Звук</string>
     <string name="osd_quality">Качество</string>
-    <string name="aspect_fit">Экран: вписать</string>
-    <string name="aspect_zoom">Экран: заполнить</string>
-    <string name="aspect_fill">Экран: растянуть</string>
+    <string name="aspect_fit">Вписать</string>
+    <string name="aspect_zoom">Заполнить</string>
+    <string name="aspect_fill">Растянуть</string>
     <string name="pick_audio">Звуковая дорожка</string>
     <string name="pick_quality">Качество видео</string>
     <string name="quality_auto">Авто (по скорости интернета)</string>
