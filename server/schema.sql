@@ -46,3 +46,14 @@ CREATE TABLE IF NOT EXISTS days (
 );
 
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+
+-- История просмотров: какой канал, когда и сколько смотрели. Хранится 90 дней
+CREATE TABLE IF NOT EXISTS views (
+  device  TEXT NOT NULL,              -- id устройства
+  start   INTEGER NOT NULL,           -- начало просмотра по часам устройства
+  dur     INTEGER NOT NULL,           -- сколько смотрел, секунд
+  channel TEXT NOT NULL,
+  skew    INTEGER NOT NULL DEFAULT 0, -- поправка часов устройства (мс): настоящее время = start + skew
+  PRIMARY KEY (device, start)
+);
+CREATE INDEX IF NOT EXISTS views_start ON views(start);

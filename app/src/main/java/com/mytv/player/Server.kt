@@ -107,7 +107,16 @@ object Server {
         val hidden = j.optJSONArray("hidden")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
         val st = State(j.getString("code"), j.optBoolean("ready"), j.optString("url"), j.optLong("updated"), hidden, j.optString("epg"))
         saveCode(ctx, st.code)
+        runCatching { sendViews(ctx) } // история просмотров — не страшно, если не ушла: уйдёт в следующий раз
         return st
+    }
+
+    /** Отправить историю просмотров (см. [Watch]). */
+    fun sendViews(ctx: Context) {
+        val (views, n) = Watch.pending(ctx) ?: return
+        val body = JSONObject().put("id", deviceId(ctx)).put("now", System.currentTimeMillis()).put("views", views)
+        val (status, _) = http("POST", "${BuildConfig.SERVER_URL}/api/views", body.toString())
+        if (status == 200) Watch.sent(ctx, n)
     }
 
     /** Сохранить скрытые владельцем группы — их убирает Playlist при загрузке. */

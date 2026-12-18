@@ -159,6 +159,20 @@
   .chitem { display:grid; grid-template-columns:48px minmax(0,1fr) minmax(0,.8fr); gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); font-size:13px; }
   .chitem:last-child { border-bottom:0; }
   .chitem.off { opacity:.4; }
+  /* история просмотров */
+  .h-sum { display:flex; gap:28px; flex-wrap:wrap; margin-bottom:16px; }
+  .h-sum b { display:block; font-size:22px; font-weight:600; }
+  .h-sum span { color:var(--muted); font-size:13px; }
+  .h-top { display:grid; gap:8px; margin-bottom:18px; }
+  .h-top .r { display:grid; grid-template-columns:minmax(0,1fr) 90px; gap:12px; align-items:center; font-size:13px; }
+  .h-top .bar { height:6px; border-radius:3px; background:var(--accent); margin-top:5px; min-width:2px; }
+  .h-top .t { text-align:right; color:var(--muted); }
+  .h-list { max-height:460px; overflow-y:auto; border:1px solid var(--line); border-radius:10px; }
+  .h-day { position:sticky; top:0; background:var(--panel2); padding:7px 12px; font-size:12px; color:var(--muted); font-weight:600; border-bottom:1px solid var(--line); }
+  .h-item { display:grid; grid-template-columns:110px minmax(0,1fr) 90px; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); font-size:13px; }
+  .h-item:last-child { border-bottom:0; }
+  .h-item .t { text-align:right; color:var(--muted); }
+  .h-item .live { color:var(--good-t); }
   .chitem .c-g { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
   @media (max-width: 980px) {
@@ -746,6 +760,9 @@ async function openClient(code) {
       "<dt>Модель</dt><dd>" + esc(c.model || "—") + "</dd></dl>" +
       '<label for="d-note">Примечание</label><textarea id="d-note" maxlength="500" placeholder="Видно только вам">' + esc(c.note) + "</textarea>" +
       '<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="d-save-note">Сохранить примечание</button><span id="d-note-res"></span></div></div>' +
+    '<div class="card section"><div class="card-head"><h2>История просмотров</h2><div class="row" id="h-days">' +
+      [[1, "Сутки"], [7, "7 дней"], [30, "30 дней"], [90, "90 дней"]].map(([n, t]) => '<button class="chip' + (n === histDays ? " on" : "") + '" data-days="' + n + '">' + t + "</button>").join("") +
+      '</div></div><div id="h-box"><div class="row muted"><span class="spin"></span>Загрузка…</div></div></div>' +
     '<div class="card section"><div class="card-head"><h2>Плейлист</h2><div class="row"><button class="btn sm" data-pick="' + c.code + '">' + (c.kind ? "Изменить плейлист" : "Добавить плейлист") + "</button></div></div>" + plInfo +
       '<div class="row" style="margin-top:16px">' + (c.kind ? '<button class="btn ghost sm" data-clear="' + c.code + '">Отключить плейлист</button><button class="btn ghost sm" id="d-move">Перенести на новый код</button>' : "") +
       '<button class="btn danger sm" data-del="' + c.code + '">Удалить клиента</button></div></div>' +
@@ -766,7 +783,56 @@ async function openClient(code) {
     try { await api("/api/admin/epg", { body: { code: c.code, epg: $("d-epg").value.trim() } }); result($("d-epg-res"), "ok", "Сохранено, ТВ подхватит в течение 5 минут"); refreshListsQuietly(); }
     catch (e) { result($("d-epg-res"), "err", e.message); }
   };
+  $("h-days").onclick = (e) => {
+    const b = e.target.closest("[data-days]"); if (!b) return;
+    histDays = +b.dataset.days;
+    $("h-days").querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === b));
+    loadHistory(c);
+  };
+  loadHistory(c);
   if (c.kind) loadDrawerPlaylist(c);
+}
+
+// ---------- история просмотров ----------
+let histDays = 7;
+function dur(sec) {
+  sec = Math.round(sec || 0);
+  if (sec < 60) return sec + " с";
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  return h ? h + " ч " + (m ? m + " мин" : "") : m + " мин";
+}
+async function loadHistory(c) {
+  const box = $("h-box");
+  box.innerHTML = '<div class="row muted"><span class="spin"></span>Загрузка…</div>';
+  let h;
+  try { h = await api("/api/admin/history?code=" + c.code + "&days=" + histDays); }
+  catch (e) { if (drawerCode === c.code) box.innerHTML = '<div class="bad">' + esc(e.message) + "</div>"; return; }
+  if (drawerCode !== c.code) return;
+  if (!h.views.length) {
+    box.innerHTML = '<div class="empty">За этот период просмотров нет.' +
+      (c.app && c.app < "0.7" ? "<br>У клиента приложение версии " + esc(c.app) + " — история появится после обновления до 0.7.0." : "") + "</div>";
+    return;
+  }
+  const t = h.total, max = h.top[0] ? h.top[0].dur : 1;
+  // последний просмотр ещё идёт, если клиент сейчас смотрит этот канал
+  const liveCh = isWatching(c) ? c.channel : null;
+  let html = '<div class="h-sum"><div><b>' + dur(t.dur) + "</b><span>всего смотрел</span></div><div><b>" + fmtN(t.n) + "</b><span>" + plural(t.n, ["просмотр", "просмотра", "просмотров"]) +
+    "</span></div><div><b>" + fmtN(t.channels) + "</b><span>" + plural(t.channels, CH) + "</span></div></div>";
+  html += '<div class="h-top">' + h.top.map((r) =>
+    '<div class="r"><div><span>' + esc(r.channel) + '</span> <span class="muted">· ' + r.n + '</span><div class="bar" style="width:' + Math.max(1, r.dur / max * 100) + '%"></div></div><span class="t num">' + dur(r.dur) + "</span></div>").join("") + "</div>";
+  let day = "";
+  html += '<div class="h-list">' + h.views.map((v, i) => {
+    const d = new Date(v.start).toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+    const head = d !== day ? '<div class="h-day">' + esc(d) + "</div>" : "";
+    day = d;
+    const end = v.start + v.dur * 1000;
+    const live = i === 0 && liveCh === v.channel && now() - end < ONLINE;
+    const hm = (x) => new Date(x).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    return head + '<div class="h-item"><span class="num">' + hm(v.start) + " – " + (live ? "сейчас" : hm(end)) + "</span><span>" + esc(v.channel) +
+      '</span><span class="t num' + (live ? " live" : "") + '">' + dur(v.dur) + (live ? "+" : "") + "</span></div>";
+  }).join("") + "</div>";
+  if (h.views.length >= 1000) html += '<p class="muted" style="margin-top:8px">Показаны последние 1000 просмотров.</p>';
+  box.innerHTML = html;
 }
 
 async function refreshListsQuietly() {

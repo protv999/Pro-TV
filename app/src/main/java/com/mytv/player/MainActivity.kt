@@ -207,6 +207,7 @@ class MainActivity : Activity() {
                 }
             })
             preview.player = p
+            Watch.attach(this, p) { previewChannel?.name }
         }
     }
 
@@ -216,6 +217,8 @@ class MainActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         if (Epg.onUpdate === epgListener) Epg.onUpdate = null
         releasePreview()
+        val ctx = applicationContext
+        Thread { runCatching { Server.sendViews(ctx) } }.start()
     }
 
     private var previewRetries = 0
@@ -340,6 +343,7 @@ class MainActivity : Activity() {
 
     private fun releasePreview() {
         preview.player = null
+        player?.let { Watch.stop(this, it) }
         player?.release()
         player = null
     }

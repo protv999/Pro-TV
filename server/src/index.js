@@ -5,11 +5,13 @@
 //   GET  /api/state?id=&v=&m=&w=&ch=  -> {code, ready, url, updated, hidden, epg}
 //        v — версия приложения, m — модель, w=1 — сейчас смотрит, ch — какой канал
 //   GET  /api/m3u?id=                -> текст плейлиста (если он загружен файлом)
+//   POST /api/views  {id, now, views:[[канал, начало, секунд], ...]}  — история просмотров
 //
 // Админ-панель (/admin) — только с логином ADMIN_LOGIN и паролем ADMIN_PASSWORD (секреты Cloudflare):
 //   GET  /api/admin/overview          сводка для главной страницы
 //   GET  /api/admin/clients           все клиенты
 //   GET  /api/admin/client?code=      один клиент полностью
+//   GET  /api/admin/history?code=&days=  история просмотров клиента
 //   POST /api/admin/upload?code=      файл плейлиста (тело запроса — сам файл)
 //   POST /api/admin/assign            {code, note, kind:'url'|'file', url, fileName, channels, groups, epg, epgAuto, archive}
 //   POST /api/admin/note|epg|hidden|summary|clear|delete|move
@@ -42,6 +44,7 @@ export default {
       if (p === "/api/register" && req.method === "POST") return await register(req, env);
       if (p === "/api/state" && req.method === "GET") return await state(url, env);
       if (p === "/api/m3u" && req.method === "GET") return await m3u(url, env);
+      if (p === "/api/views" && req.method === "POST") return await views(req, env);
       if (p.startsWith("/api/admin/")) {
         const denied = await checkAdmin(req, env);
         if (denied) return denied;
@@ -116,6 +119,29 @@ async function m3u(url, env) {
   return new Response(body, { headers: { "content-type": "audio/x-mpegurl; charset=utf-8", ...cors() } });
 }
 
+// История просмотров. Приложение присылает законченные просмотры и тот, что идёт сейчас
+// (его длительность растёт). Ключ — устройство + начало, поэтому повторная отправка не создаёт дублей.
+async function views(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const id = String(b.id || "");
+  if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
+  const dev = await env.SQL.prepare("SELECT id FROM devices WHERE id = ?").bind(id).first();
+  if (!dev) return json({ error: "unknown device" }, 404);
+  const now = Date.now();
+  const sent = Number(b.now) || now;
+  const skew = Math.abs(now - sent) < 60 * 1000 ? 0 : Math.round((now - sent) / 1000) * 1000; // часы устройства спешат/отстают
+  const rows = (Array.isArray(b.views) ? b.views : []).slice(0, 200).map((v) => Array.isArray(v) ? v : [])
+    .map(([ch, start, dur]) => [String(ch || "").slice(0, 160), Math.floor(Number(start) || 0), Math.floor(Number(dur) || 0)])
+    .filter(([ch, start, dur]) => ch && start > 0 && dur > 0 && dur < DAY / 1000 && start + skew > now - 90 * DAY && start + skew < now + 10 * MIN);
+  if (rows.length) {
+    await env.SQL.batch(rows.map(([ch, start, dur]) =>
+      env.SQL.prepare(`INSERT INTO views (device, start, dur, channel, skew) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(device, start) DO UPDATE SET dur = excluded.dur, channel = excluded.channel, skew = excluded.skew`)
+        .bind(id, start, dur, ch, skew)));
+  }
+  return json({ ok: true, saved: rows.length });
+}
+
 // ---------- админ ----------
 
 async function checkAdmin(req, env) {
@@ -177,6 +203,24 @@ const ADMIN = {
     row.groupList = parse(row.groupList, []);
     row.hidden = parse(row.hidden, []);
     return json({ now: Date.now(), online: ONLINE, client: row });
+  },
+
+  // история просмотров за [days] дней (1..90): список и итоги по каналам
+  async "GET history"(req, env, url) {
+    const dev = await byCode(env, url.searchParams.get("code"));
+    if (!dev) return json({ error: "Клиент не найден" }, 404);
+    const days = Math.max(1, Math.min(90, Number(url.searchParams.get("days")) || 7));
+    const now = Date.now();
+    const from = now - days * DAY;
+    const [list, top, sum] = await env.SQL.batch([
+      env.SQL.prepare(`SELECT channel, start + skew AS start, dur FROM views WHERE device = ?1 AND start + skew > ?2
+        ORDER BY start DESC LIMIT 1000`).bind(dev.id, from),
+      env.SQL.prepare(`SELECT channel, sum(dur) AS dur, count(*) AS n FROM views WHERE device = ?1 AND start + skew > ?2
+        GROUP BY channel ORDER BY dur DESC LIMIT 10`).bind(dev.id, from),
+      env.SQL.prepare(`SELECT coalesce(sum(dur), 0) AS dur, count(*) AS n, count(DISTINCT channel) AS channels
+        FROM views WHERE device = ?1 AND start + skew > ?2`).bind(dev.id, from),
+    ]);
+    return json({ now, days, views: list.results, top: top.results, total: sum.results[0] });
   },
 
   async "POST upload"(req, env, url) {
@@ -267,7 +311,10 @@ const ADMIN = {
     const dev = await byCode(env, b.code);
     if (!dev) return json({ error: "Клиент не найден" }, 404);
     await env.DB.delete("m3u:" + dev.id);
-    await env.SQL.prepare("DELETE FROM devices WHERE id = ?").bind(dev.id).run();
+    await env.SQL.batch([
+      env.SQL.prepare("DELETE FROM devices WHERE id = ?").bind(dev.id),
+      env.SQL.prepare("DELETE FROM views WHERE device = ?").bind(dev.id),
+    ]);
     return json({ ok: true });
   },
 
@@ -289,6 +336,9 @@ const ADMIN = {
         .bind(from.note, from.kind, from.url, from.file_name, from.channels, from.group_list, from.hidden,
           from.epg || "", from.epg_auto || "", from.archive || 0, from.assigned || Date.now(), Date.now(), to.id),
       env.SQL.prepare("DELETE FROM devices WHERE id = ?").bind(from.id),
+      // история просмотров переходит вместе с клиентом
+      env.SQL.prepare("UPDATE OR IGNORE views SET device = ? WHERE device = ?").bind(to.id, from.id),
+      env.SQL.prepare("DELETE FROM views WHERE device = ?").bind(from.id),
     ]);
     await env.DB.delete("m3u:" + from.id);
     return json({ ok: true });
@@ -367,6 +417,7 @@ async function healthCheck(env, when) {
     await env.SQL.batch([
       env.SQL.prepare("DELETE FROM checks WHERE ts < ?").bind(ts - 90 * DAY),
       env.SQL.prepare("DELETE FROM days WHERE day < ?").bind(dayKey(ts - 90 * DAY)),
+      env.SQL.prepare("DELETE FROM views WHERE start < ?").bind(ts - 91 * DAY),
     ]);
   }
   await migrateKv(env);

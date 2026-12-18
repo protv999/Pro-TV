@@ -268,6 +268,7 @@ class PlayerActivity : Activity() {
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) = updateOsd()
         })
+        Watch.attach(this, p) { if (archive) current().name + " · архив" else current().name }
         playerView.player = p
         player = p
         Epg.onUpdate = epgListener
@@ -291,9 +292,13 @@ class PlayerActivity : Activity() {
         digits.cancel()
         if (Epg.onUpdate === epgListener) Epg.onUpdate = null
         playerView.player = null
+        player?.let { Watch.stop(this, it) }
         player?.release()
         player = null
         resetAfr()
+        // досылаем историю просмотров (вышли из полноэкранного просмотра или закрыли приложение)
+        val ctx = applicationContext
+        Thread { runCatching { Server.sendViews(ctx) } }.start()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
