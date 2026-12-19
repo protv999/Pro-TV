@@ -8,6 +8,7 @@
 //                                       сервер сам скачивает его и отдаёт только устройству с верным ключом
 //   POST /api/views  {id, now, views:[[канал, начало, секунд], ...]}  — история просмотров
 //   GET  /api/apk?id=                -> файл обновления приложения (если владелец выпустил новую версию)
+//   ...&part=N&ver=  у /api/m3u и /api/apk -> то же по кусочкам по 8 КБ (для сетей, где Cloudflare «душат»)
 //
 // Устройства старых версий (до 0.8.0) работают без ключа, пока в админ-панели не включено
 // «Пускать только защищённые версии». Ключ хранится в базе в виде хеша SHA-256.
@@ -176,10 +177,53 @@ async function state(req, url, env) {
   return json(out);
 }
 
+// ---- Выдача по частям ----
+// У части провайдеров (сейчас — многие российские) соединение с серверами Cloudflare «зависает»,
+// пропустив первые ~16 КБ. Короткие ответы проходят, а плейлист и файл обновления — нет.
+// Поэтому приложение умеет скачивать их кусками по PART байт, каждый — отдельным коротким соединением:
+//   ...&part=N[&ver=V]  ->  кусок N; в заголовках X-Parts (сколько всего кусков), X-Size, X-Ver.
+// Плейлист по ссылке поставщика на время скачивания кусками лежит в KV (pc:<id>, 10 минут),
+// чтобы не скачивать его у поставщика заново для каждого куска.
+const PART = 8000;
+function partResponse(bytes, n, ver) {
+  const parts = Math.max(1, Math.ceil(bytes.byteLength / PART));
+  if (!(n >= 0 && n < parts)) return json({ error: "нет такой части" }, 416);
+  return new Response(bytes.slice(n * PART, Math.min(bytes.byteLength, (n + 1) * PART)), { headers: {
+    "content-type": "application/octet-stream", "cache-control": "no-store, no-transform",
+    "x-parts": String(parts), "x-size": String(bytes.byteLength), "x-ver": String(ver), ...cors(),
+  } });
+}
+async function m3uParts(dev, url, env, n) {
+  if (dev.kind === "file") {
+    const buf = await env.DB.get("m3u:" + dev.id, "arrayBuffer");
+    if (buf == null) return json({ error: "no playlist" }, 404);
+    return partResponse(buf, n, dev.updated);
+  }
+  if (dev.kind !== "url") return json({ error: "no playlist" }, 404);
+  const key = "pc:" + dev.id;
+  if (n === 0) {
+    // первая часть — свежий плейлист у поставщика, запоминаем на время скачивания
+    let r;
+    try { r = await fetch(dev.url, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (Pro-TV)" } }); }
+    catch (e) { return json({ error: "Не удалось скачать плейлист у поставщика: " + ((e && e.message) || e) }, 502); }
+    if (!r.ok) return json({ error: "Поставщик плейлиста ответил ошибкой " + r.status }, 502);
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength > MAX_M3U) return json({ error: "плейлист слишком большой" }, 413);
+    const ver = Date.now().toString(36);
+    await env.DB.put(key, buf, { expirationTtl: 600, metadata: { ver } });
+    return partResponse(buf, 0, ver);
+  }
+  const { value, metadata } = await env.DB.getWithMetadata(key, "arrayBuffer");
+  // запись истекла или плейлист за это время обновился — приложение начнёт заново
+  if (value == null || !metadata || metadata.ver !== url.searchParams.get("ver")) return json({ error: "начните сначала", restart: true }, 409);
+  return partResponse(value, n, metadata.ver);
+}
+
 async function m3u(req, url, env) {
   const [dev, denied] = await device(req, env, url.searchParams.get("id") || "");
   if (denied) return denied;
-  const head = { "content-type": "audio/x-mpegurl; charset=utf-8", "cache-control": "no-store", ...cors() };
+  if (url.searchParams.has("part")) return await m3uParts(dev, url, env, Number(url.searchParams.get("part")));
+  const head ={ "content-type": "audio/x-mpegurl; charset=utf-8", "cache-control": "no-store", ...cors() };
   if (dev.kind === "file") {
     const body = await env.DB.get("m3u:" + dev.id, "stream");
     if (body == null) return json({ error: "no playlist" }, 404);
@@ -203,6 +247,13 @@ async function apk(req, url, env) {
   if (denied) return denied;
   const upd = await published(env);
   if (!upd) return json({ error: "no update" }, 404);
+  if (url.searchParams.has("part")) {
+    const buf = await env.DB.get("apk:" + upd.code, "arrayBuffer");
+    if (buf == null) return json({ error: "Файл обновления ещё загружается, попробуйте через минуту" }, 404);
+    const ver = url.searchParams.get("ver");
+    if (ver && ver !== String(upd.code)) return json({ error: "вышла другая версия, начните сначала", restart: true }, 409);
+    return partResponse(buf, Number(url.searchParams.get("part")), upd.code);
+  }
   const body = await env.DB.get("apk:" + upd.code, "stream");
   if (body == null) return json({ error: "Файл обновления ещё загружается, попробуйте через минуту" }, 404);
   return new Response(body, { headers: { "content-type": "application/vnd.android.package-archive",

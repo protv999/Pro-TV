@@ -374,7 +374,9 @@ class MainActivity : Activity() {
                     val sp = ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE)
                     if (force || sp.getLong("updated", -1) != st.updated || !Playlist.file(ctx).exists()) {
                         main.post { if (activation.visibility == View.VISIBLE) activationStatus.setText(R.string.activate_downloading) }
-                        Server.download(st.url, Playlist.file(ctx))
+                        Server.download(ctx, st.url, Playlist.file(ctx)) { pct ->
+                            main.post { if (activation.visibility == View.VISIBLE) activationStatus.text = getString(R.string.activate_downloading_pct, pct) }
+                        }
                         Server.saveHidden(ctx, st.hidden)
                         sp.edit().putLong("updated", st.updated).apply()
                         changed = true

@@ -7,6 +7,7 @@
     <string name="activate_hint">Откройте админ-панель, введите этот код\nи загрузите плейлист M3U / M3U8.\nКаналы появятся здесь автоматически.</string>
     <string name="activate_waiting">Ожидаю плейлист…</string>
     <string name="activate_downloading">Плейлист получен, загружаю…</string>
+    <string name="activate_downloading_pct">Плейлист получен, загружаю… %d%%</string>
     <string name="net_error">Нет связи с сервером, пробую снова… (%s)</string>
     <string name="playlist_error">Не удалось загрузить плейлист: %s</string>
     <string name="playlist_empty">В плейлисте нет каналов</string>

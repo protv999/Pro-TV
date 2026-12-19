@@ -6,6 +6,7 @@ import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.NetworkInterface
 import java.net.URL
@@ -146,7 +147,16 @@ object Server {
 
     /** Скачать файл обновления с нашего сервера. [progress] — проценты. */
     fun downloadApk(ctx: Context, dst: File, progress: (Int) -> Unit) {
-        val c = open("${BuildConfig.SERVER_URL}/api/apk?id=${deviceId(ctx)}")
+        val url = "${BuildConfig.SERVER_URL}/api/apk?id=${deviceId(ctx)}"
+        if (!slowNet(ctx)) {
+            try { downloadApkWhole(url, dst, progress); return }
+            catch (e: IOException) { markSlowNet(ctx) } // соединение «задушено» — качаем кусками
+        }
+        writeAtomically(dst, fetchParts(url, progress))
+    }
+
+    private fun downloadApkWhole(url: String, dst: File, progress: (Int) -> Unit) {
+        val c = open(url)
         try {
             if (c.responseCode != 200) error(serverError(c.responseCode, c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""))
             val total = c.contentLength.toLong().takeIf { it > 0 } ?: Updater.available?.size ?: 0L
@@ -186,9 +196,27 @@ object Server {
         return runCatching { JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } }.getOrDefault(emptySet())
     }
 
-    /** Скачать плейлист в файл (во временный, затем замена — чтобы не испортить прежний). */
-    fun download(url: String, dst: File) {
+    /**
+     * Скачать плейлист в файл (во временный, затем замена — чтобы не испортить прежний).
+     * С нашего сервера: сначала целиком; если соединение «зависло» (так бывает у части провайдеров,
+     * например в России: соединения с Cloudflare обрываются после ~16 КБ) — кусками, и дальше
+     * на этом устройстве сразу кусками. [progress] — проценты (только при скачивании кусками).
+     */
+    fun download(ctx: Context, url: String, dst: File, progress: (Int) -> Unit = {}) {
+        if (url.startsWith(BuildConfig.SERVER_URL)) {
+            if (!slowNet(ctx)) {
+                try { downloadWhole(url, dst, readTimeout = 15_000); return }
+                catch (e: IOException) { markSlowNet(ctx) }
+            }
+            writeAtomically(dst, fetchParts(url, progress))
+            return
+        }
+        downloadWhole(url, dst)
+    }
+
+    private fun downloadWhole(url: String, dst: File, readTimeout: Int = 30_000) {
         val c = open(url)
+        c.readTimeout = readTimeout
         try {
             if (c.responseCode !in 200..299) error("плейлист: " + serverError(c.responseCode, c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""))
             val tmp = File(dst.path + ".tmp")
@@ -196,6 +224,82 @@ object Server {
             if (!tmp.renameTo(dst)) { dst.delete(); tmp.renameTo(dst) }
         } finally {
             c.disconnect()
+        }
+    }
+
+    private fun writeAtomically(dst: File, bytes: ByteArray) {
+        val tmp = File(dst.path + ".tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(dst)) { dst.delete(); tmp.renameTo(dst) }
+    }
+
+    // ---------- скачивание кусками (см. сервер: «Выдача по частям») ----------
+
+    private fun slowNet(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("slow_net", false)
+    private fun markSlowNet(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("slow_net", true).apply()
+
+    private class Part(val bytes: ByteArray, val parts: Int, val size: Int, val ver: String)
+    /** Сервер просит начать сначала (плейлист обновился или вышла другая версия). */
+    private class Restart : IOException("restart")
+
+    /** Один кусок — отдельным коротким соединением. */
+    private fun part(base: String, n: Int, ver: String?): Part {
+        val c = open(base + "&part=" + n + (ver?.let { "&ver=" + enc(it) } ?: ""))
+        c.readTimeout = 15_000
+        try {
+            val code = c.responseCode
+            if (code == 409) throw Restart()
+            if (code != 200) error(serverError(code, c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""))
+            val bytes = c.inputStream.use { it.readBytes() }
+            return Part(bytes, c.getHeaderField("X-Parts")?.toIntOrNull() ?: 1,
+                c.getHeaderField("X-Size")?.toIntOrNull() ?: bytes.size, c.getHeaderField("X-Ver") ?: "")
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun <T> retry(times: Int, block: () -> T): T {
+        var last: Exception? = null
+        repeat(times) { i ->
+            try { return block() } catch (e: Restart) { throw e } catch (e: IOException) { last = e; Thread.sleep(500L * (i + 1)) }
+        }
+        throw last ?: IOException("не удалось скачать")
+    }
+
+    /** Скачать всё кусками, по 4 одновременно, и склеить. */
+    private fun fetchParts(base: String, progress: (Int) -> Unit): ByteArray {
+        var attempt = 0
+        while (true) {
+            try {
+                val first = retry(4) { part(base, 0, null) }
+                val out = ByteArray(first.size)
+                System.arraycopy(first.bytes, 0, out, 0, minOf(first.bytes.size, out.size))
+                if (first.parts <= 1) { progress(100); return out }
+                val step = first.bytes.size // размер куска задаёт сервер
+                val next = java.util.concurrent.atomic.AtomicInteger(1)
+                val done = java.util.concurrent.atomic.AtomicInteger(1)
+                val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+                val workers = List(4) {
+                    Thread {
+                        try {
+                            while (failure.get() == null) {
+                                val i = next.getAndIncrement()
+                                if (i >= first.parts) break
+                                val p = retry(4) { part(base, i, first.ver) }
+                                val off = i * step
+                                if (off + p.bytes.size > out.size) throw IOException("кусок не по размеру")
+                                System.arraycopy(p.bytes, 0, out, off, p.bytes.size)
+                                progress(done.incrementAndGet() * 100 / first.parts)
+                            }
+                        } catch (e: Throwable) { failure.compareAndSet(null, e) }
+                    }.apply { start() }
+                }
+                workers.forEach { it.join() }
+                failure.get()?.let { throw it }
+                return out
+            } catch (e: Restart) {
+                if (++attempt >= 3) throw IOException("плейлист менялся во время скачивания, попробуйте ещё раз")
+            }
         }
     }
 
@@ -207,8 +311,13 @@ object Server {
         c.readTimeout = 30_000
         c.instanceFollowRedirects = true
         c.setRequestProperty("User-Agent", "Pro-TV/${BuildConfig.VERSION_NAME}")
-        // ключ устройства — только нашему серверу, никому больше
-        if (url.startsWith(BuildConfig.SERVER_URL)) token?.let { c.setRequestProperty("X-Device-Token", it) }
+        if (url.startsWith(BuildConfig.SERVER_URL)) {
+            // ключ устройства — только нашему серверу, никому больше
+            token?.let { c.setRequestProperty("X-Device-Token", it) }
+            // каждый запрос — новым соединением: там, где соединения с Cloudflare «душат» после ~16 КБ,
+            // долгоживущее соединение рано или поздно зависнет
+            c.setRequestProperty("Connection", "close")
+        }
         return c
     }
 
