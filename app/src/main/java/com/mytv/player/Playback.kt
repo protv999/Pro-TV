@@ -26,6 +26,12 @@ object PlayerPrefs {
     /** Подстройка частоты экрана под видео (25/50 Гц и т.п.) — плавнее движение, без рывков. */
     fun afr(ctx: Context) = sp(ctx).getBoolean("afr", false)
     fun setAfr(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("afr", v).apply()
+    /**
+     * Каналы во весь экран переключаются ◀ ▶ (по умолчанию) или ▲ ▼ (как было до 0.8.8).
+     * При ◀ ▶ перемотка — на панели: ▼ открывает её, там ◀ ▶ перематывают.
+     */
+    fun sideSwitch(ctx: Context) = sp(ctx).getBoolean("side_switch", true)
+    fun setSideSwitch(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("side_switch", v).apply()
     /** Режим экрана: 0 — вписать, 1 — заполнить (обрезать края), 2 — растянуть. */
     fun aspect(ctx: Context) = sp(ctx).getInt("aspect", 0)
     fun setAspect(ctx: Context, v: Int) = sp(ctx).edit().putInt("aspect", v).apply()

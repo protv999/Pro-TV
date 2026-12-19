@@ -394,6 +394,7 @@
                         <Button android:id="@+id/set_decoder" style="@style/SettingRow" />
                         <Button android:id="@+id/set_buffer" style="@style/SettingRow" />
                         <Button android:id="@+id/set_afr" style="@style/SettingRow" />
+                        <Button android:id="@+id/set_switch" style="@style/SettingRow" />
                         <TextView style="@style/SettingHint" android:text="@string/set_player_hint" />
                     </LinearLayout>
                 </ScrollView>

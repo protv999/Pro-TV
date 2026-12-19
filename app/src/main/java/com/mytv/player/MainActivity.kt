@@ -152,6 +152,9 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.set_buffer).setOnClickListener {
             PlayerPrefs.setBuffer(this, (PlayerPrefs.buffer(this) + 1) % 3); updatePlayerSettings()
         }
+        findViewById<View>(R.id.set_switch).setOnClickListener {
+            PlayerPrefs.setSideSwitch(this, !PlayerPrefs.sideSwitch(this)); updatePlayerSettings()
+        }
         findViewById<View>(R.id.set_afr).setOnClickListener {
             PlayerPrefs.setAfr(this, !PlayerPrefs.afr(this)); updatePlayerSettings()
         }
@@ -244,6 +247,7 @@ class MainActivity : Activity() {
             else -> R.string.set_buffer_normal
         })
         findViewById<TextView>(R.id.set_afr).setText(if (PlayerPrefs.afr(this)) R.string.set_afr_on else R.string.set_afr_off)
+        findViewById<TextView>(R.id.set_switch).setText(if (PlayerPrefs.sideSwitch(this)) R.string.set_switch_side else R.string.set_switch_updown)
         findViewById<TextView>(R.id.set_autoplay).setText(if (PlayerPrefs.autoplay(this)) R.string.set_autoplay_on else R.string.set_autoplay_off)
         findViewById<TextView>(R.id.set_boot).setText(if (PlayerPrefs.boot(this)) R.string.set_boot_on else R.string.set_boot_off)
         findViewById<TextView>(R.id.set_pin).setText(if (Pin.isSet(this)) R.string.set_pin_on else R.string.set_pin_off)
@@ -527,7 +531,7 @@ class MainActivity : Activity() {
     private val setRows by lazy {
         listOf(
             listOf(R.id.btn_reload),
-            listOf(R.id.set_decoder, R.id.set_buffer, R.id.set_afr),
+            listOf(R.id.set_decoder, R.id.set_buffer, R.id.set_afr, R.id.set_switch),
             listOf(R.id.set_autoplay, R.id.set_boot),
             listOf(R.id.set_pin, R.id.set_locked),
             emptyList(),

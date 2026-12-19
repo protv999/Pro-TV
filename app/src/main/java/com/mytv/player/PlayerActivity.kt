@@ -563,6 +563,7 @@ class PlayerActivity : Activity() {
     // ---------- панель ----------
 
     private fun showOsd(focus: Boolean = true) {
+        findViewById<TextView>(R.id.osd_hint).setText(if (PlayerPrefs.sideSwitch(this)) R.string.osd_hint_side else R.string.osd_hint)
         osd.visibility = View.VISIBLE
         if (focus && !osdButtons.hasFocus()) timeline.requestFocus()
         handler.removeCallbacks(tick); tick.run()
@@ -781,6 +782,13 @@ class PlayerActivity : Activity() {
             if (key == KeyEvent.KEYCODE_DPAD_UP) { timeline.requestFocus(); return true }
             if (key == KeyEvent.KEYCODE_BACK) { hideOsd(); return true }
             return false // кнопки: ◀ ▶ между кнопками, OK — нажать
+        }
+        // ◀ ▶ — каналы (по умолчанию): пока панели нет, ◀ ▶ переключают каналы, ▲ ▼ открывают панель,
+        // а на открытой панели ◀ ▶ перематывают, как раньше
+        if (!osdOn && PlayerPrefs.sideSwitch(this)) when (key) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> { switchBy(-1); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { switchBy(1); return true }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { showOsd(); return true }
         }
         when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
