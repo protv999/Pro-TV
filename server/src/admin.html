@@ -246,6 +246,8 @@
           <div id="upd-now" class="muted">Загрузка…</div>
           <label for="upd-file" style="margin-top:14px">Новая версия (файл APK, например Moy-TV.apk с рабочего стола)</label>
           <input id="upd-file" type="file" accept=".apk,application/vnd.android.package-archive">
+          <label for="upd-note" style="margin-top:12px">Что нового — коротко, одним предложением (клиенты увидят в окне «Есть обновление»)</label>
+          <input id="upd-note" type="text" maxlength="200" placeholder="Например: каналы переключаются кнопками ◀ ▶, плавное меню каналов">
           <label class="row" style="gap:8px; margin-top:10px; font-weight:400; cursor:pointer"><input type="checkbox" id="upd-force"> Обязательное — без кнопки «Позже» (для срочных исправлений)</label>
           <div class="row" style="margin-top:12px"><button class="btn" id="upd-send">Выпустить обновление</button><span id="upd-res"></span></div>
           <p class="muted" style="margin:10px 0 0; font-size:13px">Приложения версии 0.8.0 и новее увидят «Есть обновление» в течение 5 минут. Версии до 0.8.0 обновлять вручную (один раз).</p>
@@ -539,8 +541,15 @@ async function loadUpdate() {
   const u = d.update;
   $("upd-now").innerHTML = u
     ? '<div class="row" style="justify-content:space-between"><span><b style="color:var(--text)">Выпущена версия ' + esc(u.name) + "</b> · " + mb(u.size) + " · " + dt(u.at) +
-      (u.force ? ' · <span class="badge wait">обязательное</span>' : "") + '</span><button class="btn ghost sm" id="upd-cancel">Отозвать</button></div>'
+      (u.force ? ' · <span class="badge wait">обязательное</span>' : "") + '</span><span class="row" style="gap:8px">' +
+      '<button class="btn ghost sm" id="upd-note-edit">Что нового</button><button class="btn ghost sm" id="upd-cancel">Отозвать</button></span></div>' +
+      '<div style="margin-top:6px">' + (u.note ? "Что нового: " + esc(u.note) : "Описание не задано") + "</div>"
     : "Обновление не выпущено — у всех та версия, что установлена.";
+  if ($("upd-note-edit")) $("upd-note-edit").onclick = async () => {
+    const note = prompt("Что нового в версии " + u.name + " (коротко, одним предложением):", u.note || "");
+    if (note === null) return;
+    try { await api("/api/admin/update-note", { body: { note } }); loadUpdate(); } catch (e) { alert(e.message); }
+  };
   if ($("upd-cancel")) $("upd-cancel").onclick = async () => {
     if (!confirm("Отозвать обновление " + u.name + "? Приложения перестанут его предлагать (кто уже обновился — останется на новой версии).")) return;
     try { await api("/api/admin/update-cancel", { body: {} }); loadUpdate(); } catch (e) { alert(e.message); }
@@ -558,9 +567,9 @@ $("upd-send").onclick = async () => {
   if (force && !confirm("Сделать обновление обязательным? У клиентов окно «Есть обновление» нельзя будет закрыть, пока они его не установят.")) return;
   result($("upd-res"), "busy", "Загружаю " + mb(f.size) + "…");
   try {
-    const r = await api("/api/admin/update?force=" + (force ? 1 : 0), { body: f });
+    const r = await api("/api/admin/update?force=" + (force ? 1 : 0) + "&note=" + encodeURIComponent($("upd-note").value.trim()), { body: f });
     result($("upd-res"), "ok", "Выпущена версия " + r.update.name + " — приложения предложат обновиться в течение 5 минут");
-    $("upd-file").value = ""; $("upd-force").checked = false;
+    $("upd-file").value = ""; $("upd-note").value = ""; $("upd-force").checked = false;
     loadUpdate();
   } catch (e) { result($("upd-res"), "err", e.message); }
 };

@@ -32,6 +32,39 @@
         android:textColor="@color/muted"
         android:textSize="16sp" />
 
+    <!-- «Что нового» — одно предложение от владельца из админ-панели; нет описания — блока нет -->
+    <LinearLayout
+        android:id="@+id/upd_note_box"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/upd_note_bg"
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/upd_whats_new"
+            android:textAllCaps="true"
+            android:letterSpacing="0.08"
+            android:textColor="@color/accent"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/upd_note"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/text"
+            android:textSize="16sp" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/upd_status"
         android:layout_width="wrap_content"

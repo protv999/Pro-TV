@@ -29,7 +29,7 @@ import java.io.File
  * системным установщиком поверх старой версии: настройки, избранное и код сохраняются.
  */
 object Updater {
-    data class Info(val code: Int, val name: String, val size: Long, val force: Boolean)
+    data class Info(val code: Int, val name: String, val size: Long, val force: Boolean, val note: String = "")
 
     /** Что предложил сервер при последней проверке (null — обновлений нет). */
     @Volatile var available: Info? = null
@@ -52,6 +52,10 @@ object Updater {
         val size = String.format("%.1f МБ", info.size / 1048576.0)
         v.findViewById<TextView>(R.id.upd_text).text =
             act.getString(if (info.force) R.string.upd_text_force else R.string.upd_text, info.name, BuildConfig.VERSION_NAME, size)
+        if (info.note.isNotBlank()) {
+            v.findViewById<View>(R.id.upd_note_box).visibility = View.VISIBLE
+            v.findViewById<TextView>(R.id.upd_note).text = info.note
+        }
         val status = v.findViewById<TextView>(R.id.upd_status)
         val yes = v.findViewById<Button>(R.id.upd_yes)
         val no = v.findViewById<Button>(R.id.upd_no)

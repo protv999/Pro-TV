@@ -27,6 +27,7 @@
 //   GET  /api/admin/update            выпущенное обновление и режим «только защищённые версии»
 //   POST /api/admin/update?force=     выпустить обновление (тело — файл APK)
 //   POST /api/admin/update-cancel     отозвать обновление
+//   POST /api/admin/update-note       {note} — «что нового» (одно предложение, видно клиентам в окне обновления)
 //   POST /api/admin/strict {on}       пускать только версии с ключом (0.8.0+)
 //   POST /api/admin/resetkey {code}   выдать новый ключ (устройство получит его при следующей проверке);
 //                                     устройства без своего ключа (переустановка) отмечены в keyfail
@@ -172,7 +173,7 @@ async function state(req, url, env) {
   // обновление приложения, если владелец выпустил версию новее
   const upd = await published(env);
   const vc = Number(q.get("vc")) || 0;
-  if (upd && vc && vc < upd.code) out.update = { code: upd.code, name: upd.name, size: upd.size, force: !!upd.force };
+  if (upd && vc && vc < upd.code) out.update = { code: upd.code, name: upd.name, size: upd.size, force: !!upd.force, note: upd.note || "" };
   if (token) out.token = token;
   return json(out);
 }
@@ -258,6 +259,11 @@ async function apk(req, url, env) {
   if (body == null) return json({ error: "Файл обновления ещё загружается, попробуйте через минуту" }, 404);
   return new Response(body, { headers: { "content-type": "application/vnd.android.package-archive",
     "content-length": String(upd.size), "cache-control": "no-store" } });
+}
+
+/** «Что нового»: одна строка, без лишних пробелов, не длиннее 200 знаков. */
+function cleanNote(s) {
+  return String(s || "").replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
 async function published(env) {
@@ -392,9 +398,20 @@ const ADMIN = {
     if (!info.code) return json({ error: "В файле не найден номер версии" }, 400);
     const prev = await published(env);
     await env.DB.put("apk:" + info.code, data);
-    const upd = { code: info.code, name: info.name, size: data.byteLength, force: url.searchParams.get("force") === "1", at: Date.now() };
+    const upd = { code: info.code, name: info.name, size: data.byteLength, force: url.searchParams.get("force") === "1", at: Date.now(),
+      note: cleanNote(url.searchParams.get("note")) };
     await env.SQL.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('update', ?)").bind(JSON.stringify(upd)).run();
     if (prev && prev.code !== info.code) await env.DB.delete("apk:" + prev.code);
+    return json({ ok: true, update: upd });
+  },
+
+  // поменять «что нового» у уже выпущенного обновления
+  async "POST update-note"(req, env) {
+    const b = await req.json().catch(() => ({}));
+    const upd = await published(env);
+    if (!upd) return json({ error: "Обновление не выпущено" }, 400);
+    upd.note = cleanNote(b.note);
+    await env.SQL.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('update', ?)").bind(JSON.stringify(upd)).run();
     return json({ ok: true, update: upd });
   },
 

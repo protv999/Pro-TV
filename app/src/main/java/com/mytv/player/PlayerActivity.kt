@@ -12,6 +12,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.ImageView
@@ -35,7 +37,11 @@ import java.util.Locale
 /**
  * Полноэкранный просмотр канала.
  *
- * Пульт:
+ * Пульт (по умолчанию, «каналы ◀ ▶» в настройках):
+ *   ◀ ▶            — переключение каналов (панель скрыта); CH+ — следующий номер, CH− — предыдущий
+ *   ▲ / OK         — список каналов выезжает слева (◀ в списке — группы, ▶ — обратно к каналам)
+ *   ▼              — панель с кнопками; на ней ◀ ▶ — перемотка
+ * Режим «каналы ▲ ▼» (как до 0.8.8):
  *   ▲▼ / CH+ CH-   — переключение каналов (панель скрыта)
  *   OK             — список каналов поверх видео (◀ в списке — группы)
  *   0–9            — номер канала; одиночный «0» или кнопка LAST — предыдущий канал
@@ -202,7 +208,7 @@ class PlayerActivity : Activity() {
         // касание экрана (телефон) — показать/скрыть панель
         findViewById<View>(R.id.root).setOnClickListener {
             when {
-                chlist.visibility == View.VISIBLE -> hideList()
+                listOpen -> hideList()
                 guide.visibility == View.VISIBLE -> hideGuide()
                 osd.visibility == View.VISIBLE -> hideOsd()
                 else -> showOsd(focus = false)
@@ -750,12 +756,13 @@ class PlayerActivity : Activity() {
         val osdOn = osd.visibility == View.VISIBLE
         if (digits.key(key)) return true
         if (key == KeyEvent.KEYCODE_LAST_CHANNEL) { onNumber("0"); return true }
-        if (chlist.visibility == View.VISIBLE) {
+        if (listOpen) {
             keepList()
             when (key) {
-                KeyEvent.KEYCODE_BACK -> { if (panelShowsGroups) showPanelChannels(panelGroup) else hideList(); return true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { if (panelShowsGroups) showPanelChannels(panelGroup) else hideList(); return true }
-                KeyEvent.KEYCODE_DPAD_LEFT -> { if (!panelShowsGroups) showPanelGroups(); return true }
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (panelShowsGroups) swapPanel(deeper = true) { showPanelChannels(panelGroup) } else hideList(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { if (!panelShowsGroups) swapPanel(deeper = false) { showPanelGroups() }; return true }
                 KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_GUIDE -> { hideList(); showGuide(); return true }
             }
             return false // ▲▼ и OK — сам список
@@ -773,8 +780,10 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_REWIND -> { scrubKey(-1, e.repeatCount); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { scrubKey(1, e.repeatCount); return true }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_PROG_BLUE -> { showGuide(); return true }
-            KeyEvent.KEYCODE_CHANNEL_UP -> { switchBy(-1); return true }
-            KeyEvent.KEYCODE_CHANNEL_DOWN -> { switchBy(1); return true }
+            // «канал +» на пульте — следующий номер (1001 → 1002), «канал −» — предыдущий;
+            // некоторые пульты шлют вместо них PAGE_UP / PAGE_DOWN
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> { switchBy(1); return true }
+            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { switchBy(-1); return true }
             KeyEvent.KEYCODE_INFO -> { showOsd(); return true }
         }
         if (osdOn && osdButtons.hasFocus()) {
@@ -788,7 +797,8 @@ class PlayerActivity : Activity() {
         if (!osdOn && PlayerPrefs.sideSwitch(this)) when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT -> { switchBy(-1); return true }
             KeyEvent.KEYCODE_DPAD_RIGHT -> { switchBy(1); return true }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { showOsd(); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { showList(); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { showOsd(); return true }
         }
         when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -813,21 +823,77 @@ class PlayerActivity : Activity() {
 
     // ---------- список каналов поверх видео ----------
 
+    /** Список открыт (во время анимации закрытия уже false — кнопки снова управляют видео). */
+    private var listOpen = false
+
+    private fun dp(v: Float) = v * resources.displayMetrics.density
+
+    /** Список каналов выезжает слева: сдвиг + проявление, с замедлением в конце. */
     private fun showList() {
         hideOsd()
         hideGuide()
-        chlist.visibility = View.VISIBLE
+        val wasOpen = listOpen
+        listOpen = true
         val ch = current()
         // открываем ту группу, из которой смотрим
         panelGroup = if (list.size == Playlist.channels.size || list.any { it.group != ch.group }) "" else ch.group
+        finishSwap()
         showPanelChannels(panelGroup, focus = ch)
+        chlist.animate().cancel()
+        if (!wasOpen || chlist.visibility != View.VISIBLE) {
+            chlist.visibility = View.VISIBLE
+            chlist.translationX = -(chlist.width.takeIf { it > 0 } ?: dp(500f).toInt()).toFloat()
+            chlist.alpha = 0.3f
+        }
+        chlist.animate().translationX(0f).alpha(1f).setDuration(280)
+            .setInterpolator(DecelerateInterpolator(2.2f)).start()
         chlistView.requestFocus()
         keepList()
     }
 
+    /** Список уезжает влево и исчезает. */
     private fun hideList() {
-        chlist.visibility = View.GONE
         handler.removeCallbacks(hideList)
+        if (!listOpen) return
+        listOpen = false
+        finishSwap()
+        chlist.animate().cancel()
+        chlist.animate().translationX(-chlist.width.toFloat()).alpha(0f).setDuration(200)
+            .setInterpolator(AccelerateInterpolator(1.6f))
+            .withEndAction { if (!listOpen) chlist.visibility = View.GONE }
+            .start()
+    }
+
+    // смена «каналы ↔ группы»: старое содержимое уезжает в сторону и гаснет, новое въезжает с другой стороны.
+    // deeper = к каналам (уезжает влево, новое справа), иначе к группам (уезжает вправо, новое слева)
+    private var pendingSwap: Runnable? = null
+
+    private fun swapPanel(deeper: Boolean, change: () -> Unit) {
+        finishSwap()
+        val shift = dp(56f) * (if (deeper) -1 else 1)
+        val views = listOf<View>(chlistTitle, chlistView)
+        val r = Runnable {
+            pendingSwap = null
+            change()
+            views.forEach { v ->
+                v.animate().cancel()
+                v.translationX = -shift; v.alpha = 0f
+                v.animate().translationX(0f).alpha(1f).setDuration(200).setInterpolator(DecelerateInterpolator(1.8f)).start()
+            }
+        }
+        pendingSwap = r
+        views.forEach { v ->
+            v.animate().cancel()
+            v.animate().translationX(shift).alpha(0f).setDuration(110).setInterpolator(AccelerateInterpolator()).start()
+        }
+        handler.postDelayed(r, 110)
+    }
+
+    /** Нажали быстрее, чем закончилась смена, — доделываем её сразу, чтобы ничего не потерялось. */
+    private fun finishSwap() {
+        val r = pendingSwap ?: return
+        handler.removeCallbacks(r)
+        r.run()
     }
 
     private fun keepList() {
@@ -866,8 +932,8 @@ class PlayerActivity : Activity() {
         keepList()
         if (panelShowsGroups) {
             val g = panelGroups.getOrNull(pos) ?: return
-            if (Pin.isLocked(this, g)) Pin.ask(this) { showPanelChannels(g, focus = null) }
-            else showPanelChannels(g, focus = null)
+            if (Pin.isLocked(this, g)) Pin.ask(this) { swapPanel(deeper = true) { showPanelChannels(g, focus = null) } }
+            else swapPanel(deeper = true) { showPanelChannels(g, focus = null) }
             return
         }
         val ch = panelChannels.getOrNull(pos) ?: return

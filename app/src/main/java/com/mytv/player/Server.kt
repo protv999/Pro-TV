@@ -124,7 +124,7 @@ object Server {
         val hidden = j.optJSONArray("hidden")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
         val st = State(j.getString("code"), j.optBoolean("ready"), j.optString("url"), j.optLong("updated"), hidden, j.optString("epg"))
         Updater.available = j.optJSONObject("update")?.let {
-            Updater.Info(it.optInt("code"), it.optString("name"), it.optLong("size"), it.optBoolean("force"))
+            Updater.Info(it.optInt("code"), it.optString("name"), it.optLong("size"), it.optBoolean("force"), it.optString("note"))
         }
         saveCode(ctx, st.code)
         runCatching { sendViews(ctx) } // история просмотров — не страшно, если не ушла: уйдёт в следующий раз
