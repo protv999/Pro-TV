@@ -168,39 +168,40 @@ object Net {
 
     /** Понятная причина вместо «timeout» и «SSLHandshakeException». */
     fun explain(e: Throwable?): String = when {
-        clockWrong() -> "на устройстве сбиты дата и время — исправьте их в настройках"
-        e is UnknownHostException -> "нет интернета"
-        e is java.net.SocketTimeoutException -> "сервер не отвечает"
-        e is javax.net.ssl.SSLException -> "провайдер мешает защищённому соединению"
-        e is java.net.ConnectException -> "не удалось подключиться"
-        else -> e?.message ?: "нет связи"
+        clockWrong() -> Lang.str(R.string.e_clock)
+        e is UnknownHostException -> Lang.str(R.string.e_inet)
+        e is java.net.SocketTimeoutException -> Lang.str(R.string.e_silent)
+        e is javax.net.ssl.SSLException -> Lang.str(R.string.e_tls)
+        e is java.io.EOFException || e?.cause is java.io.EOFException -> Lang.str(R.string.e_silent) // соединение оборвалось
+        e is java.net.ConnectException -> Lang.str(R.string.e_connect)
+        else -> e?.message ?: Lang.str(R.string.e_none)
     }
 
     // ---------- «Проверка связи» ----------
 
     /** Проверить всё по порядку; [line] получает готовые строки отчёта. Не в главном потоке. */
     fun diagnose(ctx: Context, stream: String?, line: (Boolean, String) -> Unit) {
-        line(!clockWrong(), if (clockWrong()) "Дата и время сбиты — исправьте в настройках устройства" else "Дата и время верные")
+        line(!clockWrong(), Lang.str(if (clockWrong()) R.string.d_clock_bad else R.string.d_clock_ok))
         val inet = listOf("https://www.google.com/generate_204", "https://ya.ru", "https://www.wikipedia.org")
             .any { u -> runCatching { get(u, 6000).use { true } }.getOrDefault(false) }
-        line(inet, if (inet) "Интернет работает" else "Нет интернета")
+        line(inet, Lang.str(if (inet) R.string.d_inet_ok else R.string.d_inet_bad))
         val many = servers(ctx).size > 1
         servers(ctx).forEachIndexed { n, base ->
-            val name = if (many) "Сервер ${n + 1}" else "Сервер"
+            val name = Lang.str(R.string.d_server) + (if (many) " ${n + 1}" else "")
             for (secure in if (base.startsWith("https://")) listOf(false, true) else listOf(false)) {
                 val t = System.currentTimeMillis()
                 val r = runCatching { call(Route(base, secure), "/api/state", null, null, 8000).use { it.code } }
-                val how = if (secure) "через защищённый DNS" else "напрямую"
+                val how = Lang.str(if (secure) R.string.d_dns else R.string.d_direct)
                 val ok = r.getOrNull() == 400 // сервер ответил «нет номера устройства» — значит, это он
-                line(ok, "$name $how: " + if (ok) "отвечает, ${System.currentTimeMillis() - t} мс" else r.exceptionOrNull()?.let { explain(it) } ?: "ответ ${r.getOrNull()}")
+                line(ok, "$name $how: " + if (ok) Lang.str(R.string.d_ok, System.currentTimeMillis() - t) else r.exceptionOrNull()?.let { explain(it) } ?: Lang.str(R.string.e_status, r.getOrNull()))
             }
         }
-        if (Server.slowNet(ctx)) line(true, "Большие файлы скачиваются частями (провайдер обрывает длинные загрузки)")
+        if (Server.slowNet(ctx)) line(true, Lang.str(R.string.d_slow))
         val h = stream?.let { runCatching { java.net.URI(it.substringBefore('|').trim()) }.getOrNull() }
         if (h?.host != null) {
             val port = if (h.port > 0) h.port else if (h.scheme.equals("https", true)) 443 else 80
             val ok = runCatching { Socket().use { it.connect(InetSocketAddress(h.host, port), 6000) } }.isSuccess
-            line(ok, if (ok) "Сервер текущего канала доступен" else "Сервер текущего канала недоступен — это сторона поставщика каналов или провайдера")
+            line(ok, Lang.str(if (ok) R.string.d_ch_ok else R.string.d_ch_bad))
         }
     }
 }

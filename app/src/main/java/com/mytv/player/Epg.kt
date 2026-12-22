@@ -35,7 +35,7 @@ class Programme(val start: Long, val stop: Long, val title: String, private val 
  *  - вперёд — 3 дня;
  *  - передачи хранятся компактными массивами, одинаковые названия — одной строкой;
  *  - описания — в отдельном файле на диске и только около текущего времени.
- * Итог сохраняется в epg.bin, обновляется раз в 12 часов или когда меняются ссылки/плейлист.
+ * Итог сохраняется в epg.bin, обновляется по настройке (см. [PlayerPrefs.epgEvery]) или когда меняются ссылки/плейлист.
  */
 object Epg {
 
@@ -86,12 +86,23 @@ object Epg {
     /** Вызывается в главном потоке, когда телепрограмма загрузилась или обновилась. */
     var onUpdate: (() -> Unit)? = null
 
+    // Скачивание программы — для уведомления в шапке. Меняется и читается только в главном потоке.
+    const val IDLE = 0; const val RUNNING = 1; const val DONE = 2; const val FAILED = 3
+    /** Идёт скачивание или есть итог, который ещё не показали. */
+    var fetch = IDLE
+    /** Вызывается в главном потоке, когда скачивание началось или закончилось. */
+    var onFetch: (() -> Unit)? = null
+    /** Когда открыли приложение (настройка «обновлять при каждом запуске»). */
+    @Volatile var launchedAt = 0L
+
+    private fun fetchState(s: Int) { fetch = s; onFetch?.invoke() }
+
     private val main = Handler(Looper.getMainLooper())
     private var cacheRead = false
+    @Volatile private var lastFailed = false
     @Volatile private var dir: File? = null
     private const val PREFS = "pro_tv"
     private const val VERSION = 4
-    private const val REFRESH = 12 * 3600_000L
     private const val DAY = 86_400_000L
 
     private fun cache(ctx: Context) = File(ctx.filesDir, "epg.bin")
@@ -167,14 +178,18 @@ object Epg {
         val sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         loading = true
         Thread {
+            var shown = false; var ok = false
             try {
                 if (!cacheRead) { cacheRead = true; readCache(app); post() }
-                val fresh = fresh(sp, key)
+                val fresh = fresh(sp, key, PlayerPrefs.epgEvery(app))
                 if (src.isEmpty()) {
                     if (byId.isNotEmpty() || cache(app).exists()) { swap(emptyList()); cache(app).delete(); cleanDescs(app, -1); post() }
                     sp.edit().putString("epg_src", key).apply()
                     lastError = null
                 } else if (force || !fresh || !cache(app).exists()) {
+                    // не вышло в прошлый раз и пробуем сами — молча, чтобы не мелькать каждые 5 минут
+                    val quiet = lastFailed && !force
+                    if (!quiet) { shown = true; main.post { fetchState(RUNNING) } }
                     val gen = System.currentTimeMillis()
                     val entries = HashMap<String, Entry>()
                     val errors = ArrayList<String>()
@@ -193,6 +208,8 @@ object Epg {
                         descFile(app.filesDir, gen).delete()
                     }
                     lastError = errors.firstOrNull()
+                    ok = updatedAt >= gen
+                    lastFailed = !ok
                     post()
                 }
             } catch (e: Throwable) {
@@ -200,6 +217,7 @@ object Epg {
             } finally {
                 main.post {
                     loading = false
+                    if (shown) fetchState(if (ok) DONE else FAILED) else onFetch?.invoke()
                     val again = pending
                     if (again != null) { val f = pendingForce; pending = null; pendingForce = false; pendingCtx?.let { ensure(it, again, f) } }
                 }
@@ -213,8 +231,13 @@ object Epg {
 
     private fun post() = main.post { onUpdate?.invoke() }
 
-    private fun fresh(sp: android.content.SharedPreferences, key: String) =
-        sp.getString("epg_src", null) == key && System.currentTimeMillis() - sp.getLong("epg_time", 0) < REFRESH
+    /** [every] — раз в сколько часов обновлять; 0 — при каждом запуске (и раз в сутки, если приложение не закрывают). */
+    private fun fresh(sp: android.content.SharedPreferences, key: String, every: Int): Boolean {
+        val at = sp.getLong("epg_time", 0)
+        if (sp.getString("epg_src", null) != key) return false
+        if (every == 0 && at < launchedAt) return false
+        return System.currentTimeMillis() - at < (if (every == 0) 24 else every) * 3600_000L
+    }
 
     /** Удалить файлы описаний, кроме текущего [keep] (и старый формат кэша). */
     private fun cleanDescs(ctx: Context, keep: Long) {
@@ -263,7 +286,7 @@ object Epg {
 
         val resp = Net.get(url, 60_000)
         try {
-            if (!resp.isSuccessful) error("EPG: ответ ${resp.code}")
+            if (!resp.isSuccessful) error("EPG: " + Lang.str(R.string.e_status, resp.code))
             unpack(BufferedInputStream(resp.body!!.byteStream(), 64 * 1024)).use { input ->
                 val p = Xml.newPullParser()
                 p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
@@ -313,7 +336,7 @@ object Epg {
                         "programme" -> {
                             val e = prog
                             if (e != null) {
-                                val t0 = title.orEmpty().ifEmpty { "Без названия" }.take(200)
+                                val t0 = title.orEmpty().ifEmpty { Lang.str(R.string.no_title) }.take(200)
                                 val t = pool.getOrPut(t0) { t0 }
                                 var at = -1
                                 val d = desc
@@ -338,7 +361,7 @@ object Epg {
         b.reset()
         return when {
             b0 == 0x1f && b1 == 0x8b -> BufferedInputStream(GZIPInputStream(b, 64 * 1024), 64 * 1024)
-            b0 == 'P'.code && b1 == 'K'.code -> ZipInputStream(b).also { it.nextEntry ?: error("EPG: пустой архив") }
+            b0 == 'P'.code && b1 == 'K'.code -> ZipInputStream(b).also { it.nextEntry ?: error("EPG: " + Lang.str(R.string.e_empty)) }
             else -> b
         }
     }

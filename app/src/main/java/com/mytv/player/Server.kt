@@ -132,7 +132,7 @@ object Server {
     }
 
     /** Сервер не принял ключ устройства (обычно после переустановки) — нужен новый от владельца. */
-    class KeyNeeded(val code: String) : Exception("нужен новый ключ устройства")
+    class KeyNeeded(val code: String) : Exception(Lang.str(R.string.e_key))
 
     /** Секретный ключ устройства: выдаётся сервером один раз, без него сервер не отдаёт плейлист. */
     @Volatile private var token: String? = null
@@ -143,7 +143,7 @@ object Server {
     }
 
     private fun serverError(status: Int, body: String): String =
-        runCatching { JSONObject(body).optString("error") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "сервер ответил $status"
+        runCatching { JSONObject(body).optString("error") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: Lang.str(R.string.e_status, status)
 
     /** Скачать файл обновления с нашего сервера. [progress] — проценты. */
     fun downloadApk(ctx: Context, dst: File, progress: (Int) -> Unit) =
@@ -161,7 +161,7 @@ object Server {
     /** Записать ответ во временный файл и подменить им [dst]. */
     private fun save(resp: okhttp3.Response, dst: File, progress: (Int) -> Unit = {}) = resp.use { r ->
         if (!r.isSuccessful) error(serverError(r.code, r.body?.string() ?: ""))
-        val body = r.body ?: throw IOException("пустой ответ")
+        val body = r.body ?: throw IOException(Lang.str(R.string.e_empty))
         val total = body.contentLength()
         val tmp = File(dst.path + ".tmp")
         var done = 0L; var last = -1
@@ -175,7 +175,7 @@ object Server {
                 }
             }
         }
-        if (total > 0 && done != total) throw IOException("файл скачался не полностью")
+        if (total > 0 && done != total) throw IOException(Lang.str(R.string.e_partial))
         if (!tmp.renameTo(dst)) { dst.delete(); tmp.renameTo(dst) }
         Unit
     }
@@ -227,7 +227,7 @@ object Server {
     private fun part(ctx: Context, path: String, n: Int, ver: String?): Part =
         Net.server(ctx, path + "&part=" + n + (ver?.let { "&ver=" + enc(it) } ?: ""), token, readTimeoutMs = 15_000).use { r ->
             if (r.code == 409) throw Restart()
-            if (r.code >= 500) throw IOException("сервер ответил ${r.code}") // временный сбой — повторим
+            if (r.code >= 500) throw IOException(Lang.str(R.string.e_status, r.code)) // временный сбой — повторим
             if (r.code != 200) error(serverError(r.code, r.body?.string() ?: ""))
             val bytes = r.body?.bytes() ?: ByteArray(0)
             Part(bytes, r.header("X-Parts")?.toIntOrNull() ?: 1, r.header("X-Size")?.toIntOrNull() ?: bytes.size, r.header("X-Ver") ?: "")
@@ -242,7 +242,7 @@ object Server {
                 Thread.sleep(500L * (i + 1))
             }
         }
-        throw last ?: IOException("не удалось скачать")
+        throw last ?: IOException(Lang.str(R.string.e_download))
     }
     /** Скачать всё кусками, по 4 одновременно, и склеить. */
     private fun fetchParts(ctx: Context, path: String, progress: (Int) -> Unit): ByteArray {
@@ -265,7 +265,7 @@ object Server {
                                 if (i >= first.parts) break
                                 val p = retry(ctx, 5) { part(ctx, path, i, first.ver) }
                                 val off = i * step
-                                if (off + p.bytes.size > out.size) throw IOException("кусок не по размеру")
+                                if (off + p.bytes.size > out.size) throw IOException(Lang.str(R.string.e_partial))
                                 System.arraycopy(p.bytes, 0, out, off, p.bytes.size)
                                 progress(done.incrementAndGet() * 100 / first.parts)
                             }
@@ -276,7 +276,7 @@ object Server {
                 failure.get()?.let { throw it }
                 return out
             } catch (e: Restart) {
-                if (++attempt >= 3) throw IOException("плейлист менялся во время скачивания, попробуйте ещё раз")
+                if (++attempt >= 3) throw IOException(Lang.str(R.string.e_changed))
             }
         }
     }

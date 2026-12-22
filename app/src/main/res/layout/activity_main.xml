@@ -83,7 +83,7 @@
         android:paddingBottom="8dp"
         android:visibility="gone">
 
-        <!-- Верхняя строка: название и часы -->
+        <!-- Верхняя строка: название, открытая группа, уведомление о телепрограмме, часы -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="48dp"
@@ -105,6 +105,51 @@
                 android:textColor="@color/text"
                 android:textSize="18sp"
                 android:textStyle="bold" />
+
+            <View
+                android:layout_width="4dp"
+                android:layout_height="4dp"
+                android:layout_marginStart="14dp"
+                android:background="@drawable/dot" />
+
+            <TextView
+                android:id="@+id/head_group"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:ellipsize="end"
+                android:letterSpacing="0.02"
+                android:maxWidth="340dp"
+                android:maxLines="1"
+                android:textColor="@color/muted"
+                android:textSize="16sp" />
+
+            <com.mytv.player.EpgChip
+                android:id="@+id/epg_chip"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginStart="18dp"
+                android:background="@drawable/chip_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingEnd="14dp"
+                android:visibility="gone">
+
+                <com.mytv.player.StatusIcon
+                    android:id="@+id/chip_icon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp" />
+
+                <TextView
+                    android:id="@+id/chip_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:maxLines="1"
+                    android:textColor="#A9C4FF"
+                    android:textSize="14sp" />
+            </com.mytv.player.EpgChip>
 
             <View
                 android:layout_width="0dp"
@@ -409,24 +454,32 @@
                         <TextView style="@style/SettingTitle" android:text="@string/sec_general" />
                         <TextView style="@style/SettingSubtitle" android:text="@string/sec_general_sub" />
 
-                        <LinearLayout style="@style/SettingCard">
-                            <TextView style="@style/SettingLabel" android:layout_marginTop="0dp" android:text="@string/set_code" />
-                            <TextView
-                                android:id="@+id/set_code"
-                                style="@style/SettingValue"
-                                android:fontFamily="monospace"
-                                android:letterSpacing="0.2"
-                                android:textSize="32sp"
-                                android:textStyle="bold" />
-                            <TextView style="@style/SettingLabel" android:text="@string/set_device" />
-                            <TextView android:id="@+id/set_device" style="@style/SettingValue" />
-                            <TextView style="@style/SettingLabel" android:text="@string/set_playlist" />
-                            <TextView android:id="@+id/set_playlist" style="@style/SettingValue" />
-                            <TextView style="@style/SettingLabel" android:text="@string/set_epg" />
-                            <TextView android:id="@+id/set_epg" style="@style/SettingValue" />
+                        <!-- две колонки: устройство | плейлист и телепрограмма -->
+                        <LinearLayout style="@style/SettingCard" android:orientation="horizontal">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <TextView style="@style/SettingLabel" android:layout_marginTop="0dp" android:text="@string/set_code" />
+                                <TextView
+                                    android:id="@+id/set_code"
+                                    style="@style/SettingValue"
+                                    android:fontFamily="monospace"
+                                    android:letterSpacing="0.12"
+                                    android:maxLines="1"
+                                    android:textSize="28sp"
+                                    android:textStyle="bold" />
+                                <TextView style="@style/SettingLabel" android:layout_marginTop="8dp" android:text="@string/set_device" />
+                                <TextView android:id="@+id/set_device" style="@style/SettingValue" android:layout_marginTop="1dp" android:textSize="16sp" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_weight="1.5" android:orientation="vertical">
+                                <TextView style="@style/SettingLabel" android:layout_marginTop="0dp" android:text="@string/set_playlist" />
+                                <TextView android:id="@+id/set_playlist" style="@style/SettingValue" android:layout_marginTop="1dp" android:textSize="16sp" />
+                                <TextView style="@style/SettingLabel" android:layout_marginTop="8dp" android:text="@string/set_epg" />
+                                <TextView android:id="@+id/set_epg" style="@style/SettingValue" android:layout_marginTop="1dp" android:textSize="16sp" />
+                            </LinearLayout>
                         </LinearLayout>
 
-                        <Button android:id="@+id/btn_reload" style="@style/SettingRow" android:text="@string/btn_reload" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_lang" style="@style/SettingItem" app:rowTitle="@string/set_lang_t" app:rowSub="@string/set_lang_d" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_epgr" style="@style/SettingItem" app:rowTitle="@string/set_epgr_t" app:rowSub="@string/set_epgr_d" />
+                        <com.mytv.player.SettingRow android:id="@+id/btn_reload" style="@style/SettingItem" app:rowTitle="@string/btn_reload" app:rowSub="@string/btn_reload_d" />
                     </LinearLayout>
                 </ScrollView>
 
@@ -435,11 +488,12 @@
                     <LinearLayout style="@style/SettingSectionBody">
                         <TextView style="@style/SettingTitle" android:text="@string/set_player" />
                         <TextView style="@style/SettingSubtitle" android:text="@string/sec_player_sub" />
-                        <Button android:id="@+id/set_decoder" style="@style/SettingRow" />
-                        <Button android:id="@+id/set_buffer" style="@style/SettingRow" />
-                        <Button android:id="@+id/set_afr" style="@style/SettingRow" />
-                        <Button android:id="@+id/set_switch" style="@style/SettingRow" />
-                        <TextView style="@style/SettingHint" android:text="@string/set_player_hint" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_step" style="@style/SettingItem" app:rowTitle="@string/set_step_t" app:rowSub="@string/set_step_d" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_clock" style="@style/SettingItem" app:rowTitle="@string/set_clock_t" app:rowSub="@string/set_clock_d" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_switch" style="@style/SettingItem" app:rowTitle="@string/set_switch_t" app:rowSub="@string/set_switch_d" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_buffer" style="@style/SettingItem" app:rowTitle="@string/set_buffer_t" app:rowSub="@string/set_buffer_d" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_decoder" style="@style/SettingItem" app:rowTitle="@string/set_decoder_t" app:rowSub="@string/set_decoder_d" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_afr" style="@style/SettingItem" app:rowTitle="@string/set_afr_t" app:rowSub="@string/set_afr_d" />
                     </LinearLayout>
                 </ScrollView>
 
@@ -448,9 +502,8 @@
                     <LinearLayout style="@style/SettingSectionBody">
                         <TextView style="@style/SettingTitle" android:text="@string/set_start" />
                         <TextView style="@style/SettingSubtitle" android:text="@string/sec_start_sub" />
-                        <Button android:id="@+id/set_autoplay" style="@style/SettingRow" />
-                        <Button android:id="@+id/set_boot" style="@style/SettingRow" />
-                        <TextView style="@style/SettingHint" android:text="@string/set_start_hint" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_open" style="@style/SettingItem" app:rowTitle="@string/set_open_t" app:rowSub="@string/set_open_d" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_boot" style="@style/SettingItem" app:rowTitle="@string/set_boot_t" app:rowSub="@string/set_boot_d" />
                     </LinearLayout>
                 </ScrollView>
 
@@ -459,9 +512,9 @@
                     <LinearLayout style="@style/SettingSectionBody">
                         <TextView style="@style/SettingTitle" android:text="@string/set_parental" />
                         <TextView style="@style/SettingSubtitle" android:text="@string/sec_parental_sub" />
-                        <Button android:id="@+id/set_pin" style="@style/SettingRow" />
-                        <Button android:id="@+id/set_locked" style="@style/SettingRow" />
-                        <TextView style="@style/SettingHint" android:text="@string/set_parental_hint" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_pin" style="@style/SettingItem" app:rowTitle="@string/set_pin_t" app:rowSub="@string/set_pin_d" />
+                        <com.mytv.player.SettingRow android:id="@+id/set_locked" style="@style/SettingItem" app:rowTitle="@string/set_locked_t" app:rowSub="@string/set_locked_d" />
+                        <TextView android:id="@+id/set_parental_hint" style="@style/SettingHint" />
                     </LinearLayout>
                 </ScrollView>
 
@@ -474,6 +527,7 @@
                             <TextView style="@style/SettingLabel" android:layout_marginTop="0dp" android:text="@string/set_version" />
                             <TextView android:id="@+id/set_version" style="@style/SettingValue" />
                         </LinearLayout>
+                        <com.mytv.player.SettingRow android:id="@+id/set_upd" style="@style/SettingItem" app:rowTitle="@string/set_upd_t" app:rowSub="@string/set_upd_d" />
                         <TextView style="@style/SettingHint" android:text="@string/sec_about_hint" />
                     </LinearLayout>
                 </ScrollView>

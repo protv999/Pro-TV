@@ -28,6 +28,24 @@
         android:textColor="#FFFFFF"
         android:textSize="22sp" />
 
+    <!-- Часы при просмотре (настройка; угол задаётся в коде) -->
+    <TextView
+        android:id="@+id/clock_overlay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="32dp"
+        android:layout_marginVertical="24dp"
+        android:alpha="0"
+        android:fontFeatureSettings="tnum"
+        android:shadowColor="#CC000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="8"
+        android:textColor="#FFFFFF"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <!-- Значок паузы по центру -->
     <ImageView
         android:id="@+id/pause_badge"
@@ -137,11 +155,24 @@
             android:focusable="true"
             android:focusableInTouchMode="true" />
 
+        <!-- кнопок может быть много (звук, качество, длинные слова в других языках) — ряд прокручивается -->
         <LinearLayout
-            android:id="@+id/osd_buttons"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+        <HorizontalScrollView
+            android:id="@+id/osd_scroll"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/osd_buttons"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -154,8 +185,7 @@
             <Button
                 android:id="@+id/btn_back"
                 style="@style/OsdButton"
-                android:drawableStart="@drawable/ic_rewind"
-                android:text="@string/osd_back" />
+                android:drawableStart="@drawable/ic_rewind" />
 
             <Button
                 android:id="@+id/btn_pause"
@@ -166,8 +196,7 @@
             <Button
                 android:id="@+id/btn_fwd"
                 style="@style/OsdButton"
-                android:drawableStart="@drawable/ic_forward"
-                android:text="@string/osd_fwd" />
+                android:drawableStart="@drawable/ic_forward" />
 
             <Button
                 android:id="@+id/btn_guide"
@@ -201,6 +230,8 @@
                 style="@style/OsdButton"
                 android:drawableStart="@drawable/ic_aspect"
                 android:text="@string/aspect_fit" />
+        </LinearLayout>
+        </HorizontalScrollView>
 
             <TextView
                 android:id="@+id/osd_hint"

@@ -24,6 +24,12 @@ object Dialogs {
         window?.setDimAmount(0.7f)
     }
 
+    /** Ширина из разметки у окна не действует — задаём сами (на телефоне — почти весь экран). */
+    private fun wide(ctx: Context, v: View) {
+        val m = ctx.resources.displayMetrics
+        v.minimumWidth = minOf((480 * m.density).toInt(), (m.widthPixels * 0.86f).toInt())
+    }
+
     /** Появление окна: лёгкое увеличение из прозрачности. */
     private fun popIn(v: View) {
         v.alpha = 0f; v.scaleX = 0.94f; v.scaleY = 0.94f
@@ -96,9 +102,9 @@ object Dialogs {
         return dlg
     }
 
-    /** Выбор одного пункта: плашки как в настройках. */
-    fun choice(ctx: Context, title: String, sub: String, items: List<String>, onPick: (Int) -> Unit) {
-        val v = LayoutInflater.from(ctx).inflate(R.layout.dialog_choice, null)
+    /** Выбор одного пункта: плашки как в настройках. [checked] — что выбрано сейчас (отмечено галочкой). */
+    fun choice(ctx: Context, title: String, sub: String, items: List<String>, checked: Int = -1, onPick: (Int) -> Unit) {
+        val v = LayoutInflater.from(ctx).inflate(R.layout.dialog_choice, null).also { wide(ctx, it) }
         val dlg = base(ctx, v)
         v.findViewById<TextView>(R.id.ch_title).text = title
         v.findViewById<TextView>(R.id.ch_sub).text = sub
@@ -106,17 +112,19 @@ object Dialogs {
         items.forEachIndexed { i, s ->
             val b = LayoutInflater.from(ctx).inflate(R.layout.item_dialog_row, rows, false) as TextView
             b.text = s
+            if (i == checked) { b.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_check, 0); b.isActivated = true }
             b.setOnClickListener { dlg.dismiss(); onPick(i) }
             rows.addView(b)
         }
+        if (items.size > 5) v.findViewById<View>(R.id.ch_scroll).layoutParams.height = (4.5f * 64 * ctx.resources.displayMetrics.density).toInt()
         dlg.show()
         popIn(v)
-        rows.getChildAt(0)?.requestFocus()
+        rows.getChildAt(checked.coerceAtLeast(0))?.let { it.post { it.requestFocus() } }
     }
 
     /** Выбор нескольких пунктов (отмеченные — с замком); «Сохранить» отдаёт выбранное. */
     fun multi(ctx: Context, title: String, sub: String, items: List<String>, selected: Set<String>, onSave: (Set<String>) -> Unit) {
-        val v = LayoutInflater.from(ctx).inflate(R.layout.dialog_choice, null)
+        val v = LayoutInflater.from(ctx).inflate(R.layout.dialog_choice, null).also { wide(ctx, it) }
         val dlg = base(ctx, v)
         v.findViewById<TextView>(R.id.ch_title).text = title
         v.findViewById<TextView>(R.id.ch_sub).text = sub
@@ -129,7 +137,7 @@ object Dialogs {
         }
         for (s in items) {
             val b = LayoutInflater.from(ctx).inflate(R.layout.item_dialog_row, rows, false) as TextView
-            b.text = s
+            b.text = Playlist.groupName(s)
             paint(b, s in chosen)
             b.setOnClickListener { if (!chosen.remove(s)) chosen += s; paint(b, s in chosen) }
             rows.addView(b)
@@ -186,7 +194,7 @@ object Dialogs {
 
     /** «Проверка связи»: строки отчёта появляются по мере проверки. */
     fun network(act: android.app.Activity, stream: String?) {
-        val v = LayoutInflater.from(act).inflate(R.layout.dialog_choice, null)
+        val v = LayoutInflater.from(act).inflate(R.layout.dialog_choice, null).also { wide(act, it) }
         val dlg = base(act, v)
         v.findViewById<TextView>(R.id.ch_title).setText(R.string.m_net)
         val sub = v.findViewById<TextView>(R.id.ch_sub).apply { setText(R.string.net_running) }

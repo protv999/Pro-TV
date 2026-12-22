@@ -27,6 +27,10 @@ data class Channel(
 /** Плейлист устройства: разбор M3U/M3U8, файл на диске, избранное. */
 object Playlist {
 
+    /** Группа каналов без категории. Имя не переводим: по нему владелец скрывает группы и работает PIN; для показа — [groupName]. */
+    private const val NO_GROUP = "Без категории"
+    fun groupName(g: String) = if (g == NO_GROUP) Lang.str(R.string.no_group) else g
+
     var channels: List<Channel> = emptyList()
         private set
 
@@ -132,9 +136,9 @@ object Playlist {
                         name = line.substringAfterLast('/').ifEmpty { line }
                         tvgId = ""; tvgName = ""; cType = hType; cSrc = hSrc; cDays = hDays; shift = hShift
                     }
-                    val g = group.ifEmpty { extgrp }.ifEmpty { "Без категории" }
+                    val g = group.ifEmpty { extgrp }.ifEmpty { NO_GROUP }
                     val days = if (cType.isEmpty()) 0 else cDays.takeIf { it > 0 } ?: 7
-                    out += Channel(out.size + 1, name.ifEmpty { "Канал ${out.size + 1}" }, g, line, logo, ua, ref,
+                    out += Channel(out.size + 1, name.ifEmpty { Lang.str(R.string.channel_n, out.size + 1) }, g, line, logo, ua, ref,
                         tvgId, tvgName, cType, cSrc, days, shift)
                     name = ""; group = ""; logo = ""; ua = ""; ref = ""; extgrp = ""
                     tvgId = ""; tvgName = ""; cType = ""; cSrc = ""; cDays = 0; shift = 0f

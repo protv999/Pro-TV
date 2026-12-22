@@ -47,9 +47,20 @@ object Updater {
         show(act, info)
     }
 
+    /** Есть ли версия новее установленной. */
+    fun newer(): Info? = available?.takeIf { it.code > BuildConfig.VERSION_CODE }
+
+    /** Нажали «Проверить обновления»: показать окошко, даже если раньше выбрали «Позже». */
+    fun showNow(act: Activity) {
+        val info = newer() ?: return
+        if (dialog?.isShowing == true || act.isFinishing) return
+        shownCode = info.code
+        show(act, info)
+    }
+
     private fun show(act: Activity, info: Info) {
         val v = LayoutInflater.from(act).inflate(R.layout.dialog_update, null)
-        val size = String.format("%.1f МБ", info.size / 1048576.0)
+        val size = String.format("%.1f ", info.size / 1048576.0) + act.getString(R.string.u_mb)
         v.findViewById<TextView>(R.id.upd_text).text =
             act.getString(if (info.force) R.string.upd_text_force else R.string.upd_text, info.name, BuildConfig.VERSION_NAME, size)
         if (info.note.isNotBlank()) {
@@ -111,9 +122,9 @@ object Updater {
         status.visibility = View.VISIBLE
         try {
             act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName)))
-            status.setText(R.string.upd_allow)
+            status.text = act.getString(R.string.upd_allow, Lang.appLabel(act))
         } catch (e: ActivityNotFoundException) {
-            status.setText(R.string.upd_allow_manual) // на некоторых приставках такого экрана нет
+            status.text = act.getString(R.string.upd_allow_manual, Lang.appLabel(act)) // на некоторых приставках такого экрана нет
         }
     }
 
@@ -148,7 +159,7 @@ object Updater {
                 else -> {
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                     if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0) != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                        Toast.makeText(ctx, ctx.getString(R.string.upd_failed) + (msg?.let { "\n$it" } ?: ""), Toast.LENGTH_LONG).show()
+                        Toast.makeText(ctx, Lang.str(R.string.upd_failed) + (msg?.let { "\n$it" } ?: ""), Toast.LENGTH_LONG).show()
                     }
                 }
             }

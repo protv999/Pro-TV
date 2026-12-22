@@ -34,6 +34,13 @@ import java.util.Date
 @UnstableApi
 class MainActivity : Activity() {
 
+    companion object {
+        /** Сменили язык в настройках — после пересоздания экрана вернуться туда же. */
+        private var backToSettings = false
+    }
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Lang.wrap(base))
+
     private val main = Handler(Looper.getMainLooper())
 
     private lateinit var activation: View
@@ -41,6 +48,8 @@ class MainActivity : Activity() {
     private lateinit var loading: View
     private lateinit var codeView: TextView
     private lateinit var activationStatus: TextView
+    private lateinit var chip: EpgChip
+    private lateinit var headGroup: TextView
     private lateinit var groupsView: ListView
     private lateinit var channelsView: ListView
     private lateinit var groupsTitle: TextView
@@ -95,6 +104,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // самый первый запуск — сначала выбор языка
+        if (Lang.chosen(this) == null) { startActivity(Intent(this, LanguageActivity::class.java)); finish(); return }
+        if (savedInstanceState == null) Epg.launchedAt = System.currentTimeMillis()
         setContentView(R.layout.activity_main)
         activation = findViewById(R.id.activation)
         tv = findViewById(R.id.tv)
@@ -108,6 +120,13 @@ class MainActivity : Activity() {
             codeView.setPadding(p, codeView.paddingTop, p, codeView.paddingBottom)
         }
         activationStatus = findViewById(R.id.activation_status)
+        chip = findViewById(R.id.epg_chip)
+        headGroup = findViewById(R.id.head_group)
+        if (resources.configuration.screenWidthDp < 720) {
+            // узкий экран — в шапке только значок загрузки и короткое название группы
+            findViewById<View>(R.id.chip_text).visibility = View.GONE
+            headGroup.maxWidth = dp(120).toInt()
+        }
         groupsView = findViewById(R.id.groups)
         channelsView = findViewById(R.id.channels)
         groupsTitle = findViewById(R.id.groups_title)
@@ -141,26 +160,7 @@ class MainActivity : Activity() {
         setupSettingsNav()
         findViewById<View>(R.id.btn_net).setOnClickListener { Dialogs.network(this, null) }
         findViewById<View>(R.id.btn_reload).setOnClickListener { forceReload() }
-        // настройки плеера: нажатие переключает значение
-        findViewById<View>(R.id.set_decoder).setOnClickListener {
-            PlayerPrefs.setDecoder(this, if (PlayerPrefs.decoder(this) == PlayerPrefs.DEC_SW) PlayerPrefs.DEC_AUTO else PlayerPrefs.DEC_SW)
-            updatePlayerSettings(); restartPreview()
-        }
-        findViewById<View>(R.id.set_buffer).setOnClickListener {
-            PlayerPrefs.setBuffer(this, (PlayerPrefs.buffer(this) + 1) % 3); updatePlayerSettings()
-        }
-        findViewById<View>(R.id.set_switch).setOnClickListener {
-            PlayerPrefs.setSideSwitch(this, !PlayerPrefs.sideSwitch(this)); updatePlayerSettings()
-        }
-        findViewById<View>(R.id.set_afr).setOnClickListener {
-            PlayerPrefs.setAfr(this, !PlayerPrefs.afr(this)); updatePlayerSettings()
-        }
-        findViewById<View>(R.id.set_autoplay).setOnClickListener {
-            PlayerPrefs.setAutoplay(this, !PlayerPrefs.autoplay(this)); updatePlayerSettings()
-        }
-        findViewById<View>(R.id.set_boot).setOnClickListener {
-            PlayerPrefs.setBoot(this, !PlayerPrefs.boot(this)); updatePlayerSettings()
-        }
+        setupSettingRows()
         findViewById<View>(R.id.set_pin).setOnClickListener { pinSettings() }
         findViewById<View>(R.id.set_locked).setOnClickListener { chooseLockedGroups() }
         updatePlayerSettings()
@@ -170,6 +170,10 @@ class MainActivity : Activity() {
         Playlist.lastUrl = Playlist.readLast(this)
         Playlist.prevUrl = Playlist.readPrev(this)
         if (Playlist.loadFromDisk(this)) showTv(autostart = savedInstanceState == null) else showActivation()
+        if (backToSettings) {
+            backToSettings = false
+            if (tv.visibility == View.VISIBLE) { showPage(settings = true); setRows[0].first().requestFocus() }
+        }
     }
 
     /** Уже открываем полноэкранный просмотр — окошко не запускаем (два плеера сразу тяжело для UHD). */
@@ -178,6 +182,8 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         if (fullscreenPending) { Epg.onUpdate = epgListener; return }
+        Epg.onFetch = { chip.sync(); updateSettings() }
+        chip.sync()
         onStartPlayer()
         if (tv.visibility == View.VISIBLE) {
             if (lockSeen != Pin.unlocked) refreshLists()
@@ -229,6 +235,8 @@ class MainActivity : Activity() {
         fullscreenPending = false
         main.removeCallbacksAndMessages(null)
         if (Epg.onUpdate === epgListener) Epg.onUpdate = null
+        Epg.onFetch = null
+        chip.pause()
         releasePreview()
         val ctx = applicationContext
         Thread { runCatching { Server.sendViews(ctx) } }.start()
@@ -236,20 +244,87 @@ class MainActivity : Activity() {
 
     private var previewRetries = 0
 
+    private fun row(id: Int) = findViewById<SettingRow>(id)
+
+    /** Пункт с выбором из нескольких значений: окно со списком, текущее отмечено. */
+    private fun <T> pickRow(id: Int, title: Int, sub: Int, values: List<T>, now: () -> T, name: (T) -> String, set: (T) -> Unit) {
+        row(id).setOnClickListener {
+            Dialogs.choice(this, getString(title), getString(sub), values.map(name), values.indexOf(now())) { i ->
+                if (values[i] != now()) set(values[i])
+                updatePlayerSettings()
+            }
+        }
+    }
+
+    private fun setupSettingRows() {
+        pickRow(R.id.set_lang, R.string.set_lang_t, R.string.set_lang_d, Lang.all.map { it.first }, { Lang.code(this) }, { c -> Lang.all.first { it.first == c }.second }) {
+            Lang.set(this, it); backToSettings = true; window.decorView.post { recreate() }
+        }
+        pickRow(R.id.set_epgr, R.string.set_epgr_t, R.string.set_epgr_d, PlayerPrefs.EPG_EVERY, { PlayerPrefs.epgEvery(this) }, ::epgEveryName) {
+            PlayerPrefs.setEpgEvery(this, it); if (tv.visibility == View.VISIBLE) Epg.ensure(this, ownEpg())
+        }
+        pickRow(R.id.set_step, R.string.set_step_t, R.string.set_step_d, PlayerPrefs.STEPS, { PlayerPrefs.step(this) }, { PlayerPrefs.stepText(this, it) }) { PlayerPrefs.setStep(this, it) }
+        pickRow(R.id.set_clock, R.string.set_clock_t, R.string.set_clock_d, listOf(PlayerPrefs.CLOCK_OFF, PlayerPrefs.CLOCK_TR, PlayerPrefs.CLOCK_BL, PlayerPrefs.CLOCK_BR),
+            { PlayerPrefs.clock(this) }, ::clockName) { PlayerPrefs.setClock(this, it) }
+        pickRow(R.id.set_buffer, R.string.set_buffer_t, R.string.set_buffer_d, listOf(PlayerPrefs.BUF_SMALL, PlayerPrefs.BUF_NORMAL, PlayerPrefs.BUF_LARGE),
+            { PlayerPrefs.buffer(this) }, ::bufferName) { PlayerPrefs.setBuffer(this, it) }
+        pickRow(R.id.set_open, R.string.set_open_t, R.string.set_open_d, listOf(PlayerPrefs.OPEN_LAST, PlayerPrefs.OPEN_FULL, PlayerPrefs.OPEN_LIST, PlayerPrefs.OPEN_FAV),
+            { PlayerPrefs.open(this) }, ::openName) { PlayerPrefs.setOpen(this, it) }
+        // два значения — нажатие просто переключает
+        row(R.id.set_decoder).setOnClickListener {
+            PlayerPrefs.setDecoder(this, if (PlayerPrefs.decoder(this) == PlayerPrefs.DEC_SW) PlayerPrefs.DEC_AUTO else PlayerPrefs.DEC_SW)
+            updatePlayerSettings(); restartPreview()
+        }
+        row(R.id.set_switch).setOnClickListener { PlayerPrefs.setSideSwitch(this, !PlayerPrefs.sideSwitch(this)); updatePlayerSettings() }
+        row(R.id.set_afr).setOnClickListener { PlayerPrefs.setAfr(this, !PlayerPrefs.afr(this)); updatePlayerSettings() }
+        row(R.id.set_boot).setOnClickListener { PlayerPrefs.setBoot(this, !PlayerPrefs.boot(this)); updatePlayerSettings() }
+        row(R.id.set_upd).setOnClickListener { checkUpdate() }
+        findViewById<TextView>(R.id.set_parental_hint).text = getString(R.string.set_parental_hint, Lang.appLabel(this))
+    }
+
+    private fun epgEveryName(h: Int) = getString(when (h) { 0 -> R.string.epgr_start; 6 -> R.string.epgr_6; 24 -> R.string.epgr_24; else -> R.string.epgr_12 })
+    private fun clockName(c: Int) = getString(when (c) { PlayerPrefs.CLOCK_TR -> R.string.clock_tr; PlayerPrefs.CLOCK_BL -> R.string.clock_bl; PlayerPrefs.CLOCK_BR -> R.string.clock_br; else -> R.string.v_off })
+    private fun bufferName(b: Int) = getString(when (b) { PlayerPrefs.BUF_SMALL -> R.string.buf_small; PlayerPrefs.BUF_LARGE -> R.string.buf_large; else -> R.string.buf_normal })
+    private fun openName(o: Int) = getString(when (o) { PlayerPrefs.OPEN_FULL -> R.string.open_full; PlayerPrefs.OPEN_LIST -> R.string.open_list; PlayerPrefs.OPEN_FAV -> R.string.g_fav; else -> R.string.open_last })
+    private fun onOff(v: Boolean) = getString(if (v) R.string.v_on else R.string.v_off)
+
     private fun updatePlayerSettings() {
-        findViewById<TextView>(R.id.set_decoder).setText(if (PlayerPrefs.decoder(this) == PlayerPrefs.DEC_SW) R.string.set_decoder_sw else R.string.set_decoder_hw)
-        findViewById<TextView>(R.id.set_buffer).setText(when (PlayerPrefs.buffer(this)) {
-            PlayerPrefs.BUF_SMALL -> R.string.set_buffer_small
-            PlayerPrefs.BUF_LARGE -> R.string.set_buffer_large
-            else -> R.string.set_buffer_normal
-        })
-        findViewById<TextView>(R.id.set_afr).setText(if (PlayerPrefs.afr(this)) R.string.set_afr_on else R.string.set_afr_off)
-        findViewById<TextView>(R.id.set_switch).setText(if (PlayerPrefs.sideSwitch(this)) R.string.set_switch_side else R.string.set_switch_updown)
-        findViewById<TextView>(R.id.set_autoplay).setText(if (PlayerPrefs.autoplay(this)) R.string.set_autoplay_on else R.string.set_autoplay_off)
-        findViewById<TextView>(R.id.set_boot).setText(if (PlayerPrefs.boot(this)) R.string.set_boot_on else R.string.set_boot_off)
-        findViewById<TextView>(R.id.set_pin).setText(if (Pin.isSet(this)) R.string.set_pin_on else R.string.set_pin_off)
-        val locked = Pin.lockedGroups(this)
-        findViewById<TextView>(R.id.set_locked).text = getString(R.string.set_locked_n, locked.size)
+        row(R.id.set_lang).value = Lang.name(this)
+        row(R.id.set_epgr).value = epgEveryName(PlayerPrefs.epgEvery(this))
+        row(R.id.set_step).value = PlayerPrefs.stepText(this)
+        row(R.id.set_clock).value = clockName(PlayerPrefs.clock(this))
+        row(R.id.set_switch).value = if (PlayerPrefs.sideSwitch(this)) "◀ ▶" else "▲ ▼"
+        row(R.id.set_buffer).value = bufferName(PlayerPrefs.buffer(this))
+        row(R.id.set_decoder).value = getString(if (PlayerPrefs.decoder(this) == PlayerPrefs.DEC_SW) R.string.dec_sw else R.string.dec_hw)
+        row(R.id.set_afr).value = onOff(PlayerPrefs.afr(this))
+        row(R.id.set_open).value = openName(PlayerPrefs.open(this))
+        row(R.id.set_boot).value = onOff(PlayerPrefs.boot(this))
+        row(R.id.set_pin).value = getString(if (Pin.isSet(this)) R.string.pin_is_on else R.string.pin_is_off)
+        row(R.id.set_locked).value = Pin.lockedGroups(this).size.toString()
+    }
+
+    /** «Проверить обновления»: спрашиваем сервер сейчас, не дожидаясь обычной проверки. */
+    private var updChecking = false
+    private fun checkUpdate() {
+        if (updChecking) return
+        updChecking = true
+        val r = row(R.id.set_upd)
+        r.value = getString(R.string.net_running)
+        val ctx = applicationContext
+        Thread {
+            // разовый обрыв — не повод пугать ошибкой: пробуем ещё раз
+            val res = runCatching { Server.state(ctx) }.recoverCatching { if (it is Server.KeyNeeded) throw it; Thread.sleep(700); Server.state(ctx) }
+            runOnUiThread {
+                updChecking = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val info = Updater.newer()
+                res.onFailure { e -> r.value = ""; toast(getString(R.string.epg_error, e.message ?: e.javaClass.simpleName)) }
+                res.onSuccess {
+                    r.value = if (info != null) getString(R.string.upd_avail, info.name) else getString(R.string.upd_latest)
+                    if (info != null) Updater.showNow(this) else toast(getString(R.string.upd_latest_toast, BuildConfig.VERSION_NAME))
+                }
+            }
+        }.start()
     }
 
     // ---------- родительский контроль ----------
@@ -463,19 +538,59 @@ class MainActivity : Activity() {
         buildGroups()
         val visible = Pin.visible(this, Playlist.channels)
         val lastSaved = visible.firstOrNull { it.url == Playlist.lastUrl }
-        val last = lastSaved ?: visible.firstOrNull()
-        selectGroup(startGroup(last), focusChannel = last)
+        // настройка «При запуске открывать» — только когда приложение действительно открыли
+        val mode = if (autostart) PlayerPrefs.open(this) else PlayerPrefs.OPEN_LAST
+        var last = lastSaved ?: visible.firstOrNull()
+        val favList = if (mode == PlayerPrefs.OPEN_FAV) visible.filter { it.url in favs } else emptyList()
+        keepTop = false
+        when {
+            favList.isNotEmpty() -> {
+                if (last?.url !in favs) { last = favList.first(); Playlist.saveLast(this, favList.first()) }
+                selectGroup(groups.indexOfFirst { it is Group.Fav }, focusChannel = last)
+            }
+            // все каналы с начала списка; в окошке — последний канал
+            mode == PlayerPrefs.OPEN_LIST -> { selectGroup(1); keepTop = true }
+            else -> selectGroup(startGroup(last), focusChannel = last)
+        }
         showPage(settings = false)
         channelsView.requestFocus()
         Epg.recount()
         Epg.ensure(this, ownEpg())
         updateSettings()
-        // по желанию (галочка в настройках) — сразу во весь экран последний канал (если он не закрыт PIN-кодом)
-        if (autostart && lastSaved != null && PlayerPrefs.autoplay(this)) {
+        // сразу во весь экран последний канал (если он не закрыт PIN-кодом)
+        if (mode == PlayerPrefs.OPEN_FULL && lastSaved != null) {
             val idx = shown.indexOfFirst { it.url == lastSaved.url }
             if (idx >= 0) { previewChannel = lastSaved; openFullscreen(idx); return }
         }
         last?.let { playPreview(it) }
+    }
+
+    /** Запуск со «Списком каналов»: рамка остаётся в начале списка, а не прыгает на играющий канал. */
+    private var keepTop = false
+
+    private var headText = ""
+
+    /** В шапке рядом с названием — открытая группа и сколько в ней каналов (в настройках — «Настройки»). */
+    private fun updateHead() {
+        val g = groups.getOrNull(currentGroup)
+        val t = when {
+            pageSettings.visibility == View.VISIBLE -> getString(R.string.tab_settings)
+            g == null -> ""
+            g is Group.Named && Pin.isLocked(this, g.title) -> Playlist.groupName(g.title)
+            g is Group.Search -> getString(R.string.search_result, searchText) + " (${shown.size})"
+            else -> Playlist.groupName(g.title) + " (${shown.size})"
+        }
+        if (t == headText) return
+        val first = headText.isEmpty()
+        headText = t
+        headGroup.animate().cancel()
+        if (first) { headGroup.text = t; headGroup.alpha = 1f; return }
+        // старое название гаснет вверх, новое мягко поднимается снизу
+        headGroup.animate().alpha(0f).translationY(-dp(6)).setDuration(130).withEndAction {
+            headGroup.text = t
+            headGroup.translationY = dp(8)
+            headGroup.animate().alpha(1f).translationY(0f).setDuration(300).setInterpolator(ease).withEndAction(null).start()
+        }.start()
     }
 
     /** Ключ группы, чтобы при следующем запуске открыть ту же группу. */
@@ -509,7 +624,9 @@ class MainActivity : Activity() {
         pageTv.visibility = if (settings) View.GONE else View.VISIBLE
         pageSettings.visibility = if (settings) View.VISIBLE else View.GONE
         hintBar.visibility = if (settings) View.INVISIBLE else View.VISIBLE
+        updateHead()
         if (opening) {
+            updateSettings()
             // настройки всегда открываются с раздела «Общие»; колонка разделов мягко выезжает
             curSection = -1
             showSection(0)
@@ -528,11 +645,11 @@ class MainActivity : Activity() {
     private val setSections by lazy { listOf(R.id.sec_general, R.id.sec_player, R.id.sec_start, R.id.sec_parental, R.id.sec_about).map { findViewById<View>(it) } }
     private val setRows by lazy {
         listOf(
-            listOf(R.id.btn_reload),
-            listOf(R.id.set_decoder, R.id.set_buffer, R.id.set_afr, R.id.set_switch),
-            listOf(R.id.set_autoplay, R.id.set_boot),
+            listOf(R.id.set_lang, R.id.set_epgr, R.id.btn_reload),
+            listOf(R.id.set_step, R.id.set_clock, R.id.set_switch, R.id.set_buffer, R.id.set_decoder, R.id.set_afr),
+            listOf(R.id.set_open, R.id.set_boot),
             listOf(R.id.set_pin, R.id.set_locked),
-            emptyList(),
+            listOf(R.id.set_upd),
         ).map { ids -> ids.map { findViewById<View>(it) } }
     }
     private var curSection = -1
@@ -546,6 +663,12 @@ class MainActivity : Activity() {
             }
             // с пунктов раздела влево — всегда к своему разделу (а не к соседнему)
             setRows[i].forEach { it.nextFocusLeftId = cat.id }
+        }
+        if (resources.configuration.screenWidthDp < 600) {
+            // телефон вертикально: разделы — узкой колонкой значков, чтобы пунктам хватило места
+            findViewById<ViewGroup>(R.id.set_cats).let { it.layoutParams.width = dp(76).toInt(); it.getChildAt(0).visibility = View.GONE }
+            setCats.forEach { (it as TextView).text = "" }
+            findViewById<TextView>(R.id.set_code).apply { textSize = 18f; letterSpacing = 0f }
         }
         // края списка разделов: дальше никуда
         setCats.last().nextFocusDownId = setCats.last().id
@@ -575,6 +698,8 @@ class MainActivity : Activity() {
     }
 
     private fun updateSettings() {
+        Server.savedCode(this)?.let { findViewById<TextView>(R.id.set_code).text = it }
+        findViewById<TextView>(R.id.set_device).text = android.os.Build.MODEL ?: "—"
         val f = Playlist.file(this)
         val date = if (f.exists()) DateFormat.getDateFormat(this).format(Date(f.lastModified())) + " " +
             hhmm.format(Date(f.lastModified())) else "—"
@@ -691,10 +816,11 @@ class MainActivity : Activity() {
         groupsView.setItemChecked(pos, true)
         val g = groups[pos]
         shown = channelsOf(g)
-        val title = if (g is Group.Search) getString(R.string.search_result, searchText) else g.title
+        val title = if (g is Group.Search) getString(R.string.search_result, searchText) else Playlist.groupName(g.title)
         val locked = g is Group.Named && Pin.isLocked(this, g.title)
         channelsTitle.text = title
         channelsCount.text = if (locked) getString(R.string.group_locked) else shown.size.toString()
+        updateHead()
         (channelsView.adapter as BaseAdapter).notifyDataSetChanged()
         val idx = focusChannel?.let { c -> shown.indexOfFirst { it.url == c.url } } ?: -1
         markPlaying()
@@ -715,7 +841,7 @@ class MainActivity : Activity() {
             override fun getView(p: Int, convert: View?, parent: ViewGroup): View {
                 val v = convert ?: LayoutInflater.from(parent.context).inflate(R.layout.item_group, parent, false)
                 val g = groups[p]
-                v.findViewById<TextView>(R.id.g_name).text = g.title
+                v.findViewById<TextView>(R.id.g_name).text = Playlist.groupName(g.title)
                 v.findViewById<TextView>(R.id.g_count).text = countOf(g)
                 val icon = v.findViewById<ImageView>(R.id.g_icon)
                 icon.setImageResource(when (g) {
@@ -949,7 +1075,7 @@ class MainActivity : Activity() {
         Playlist.saveLast(this, ch)
         rememberGroup()
         nowName.text = "${ch.number}. ${ch.name}"
-        nowGroup.text = ch.group
+        nowGroup.text = Playlist.groupName(ch.group)
         // тот же поток уже играет (например, плейлист обновился) — только обновляем подписи
         if (!same) { previewRetries = 0; main.removeCallbacks(previewRetry); Playback.play(this, p, ch) }
         updateNowStatus()
@@ -991,11 +1117,12 @@ class MainActivity : Activity() {
             if (last != null) {
                 previewChannel = last
                 nowName.text = "${last.number}. ${last.name}"
-                nowGroup.text = last.group
+                nowGroup.text = Playlist.groupName(last.group)
                 updateEpgInfo()
                 val idx = shown.indexOfFirst { it.url == last.url }
                 markPlaying()
-                if (idx >= 0) channelsView.setSelection(idx)
+                if (idx >= 0 && !keepTop) channelsView.setSelection(idx)
+                keepTop = false
             }
         }
     }

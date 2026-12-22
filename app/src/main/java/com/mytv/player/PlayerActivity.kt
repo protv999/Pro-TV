@@ -2,6 +2,7 @@ package com.mytv.player
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -74,6 +75,8 @@ class PlayerActivity : Activity() {
         private const val FIND = "\u0000find"
     }
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Lang.wrap(base))
+
     private var player: ExoPlayer? = null
     private lateinit var playerView: PlayerView
     private lateinit var title: TextView
@@ -120,6 +123,24 @@ class PlayerActivity : Activity() {
     /** Пока список открыт, полоски «сколько прошло» и названия передач обновляются сами. */
     private val listTick = object : Runnable {
         override fun run() { if (listOpen) { if (!panelShowsGroups) listAdapter.notifyDataSetChanged(); handler.postDelayed(this, 30_000L) } }
+    }
+
+    /** Одно нажатие перемотки, мс. */
+    private var step = 30_000L
+    private lateinit var clockView: TextView
+    private val clockTick = Runnable { updateClock() }
+
+    /** Часы в углу (если включены в настройках). Пока открыты панель, список или программа — прячутся, чтобы не мешать. */
+    private fun updateClock() {
+        handler.removeCallbacks(clockTick)
+        if (PlayerPrefs.clock(this) == PlayerPrefs.CLOCK_OFF) return
+        val show = osd.visibility != View.VISIBLE && guide.visibility != View.VISIBLE && !listOpen && findViewById<View>(R.id.digits).visibility != View.VISIBLE
+        val now = System.currentTimeMillis()
+        clockView.text = clockFmt.format(Date(now))
+        clockView.visibility = View.VISIBLE
+        clockView.animate().alpha(if (show) 0.9f else 0f).setDuration(220).start()
+        // следующее обновление — ровно в начале минуты
+        handler.postDelayed(clockTick, if (findViewById<View>(R.id.digits).visibility == View.VISIBLE) 1700 else 60_000L - now % 60_000L + 30)
     }
 
     private var index = 0
@@ -243,8 +264,22 @@ class PlayerActivity : Activity() {
                 else -> showOsd(focus = false)
             }
         }
-        btnBack.setOnClickListener { jump(-30_000L) }
-        btnFwd.setOnClickListener { jump(30_000L) }
+        // шаг перемотки — из настроек
+        step = PlayerPrefs.step(this) * 1000L
+        PlayerPrefs.stepText(this).let { btnBack.text = "−$it"; btnFwd.text = "+$it" }
+        btnBack.setOnClickListener { jump(-step) }
+        btnFwd.setOnClickListener { jump(step) }
+        findViewById<View>(R.id.osd_scroll).isFocusable = false
+        clockView = findViewById(R.id.clock_overlay)
+        PlayerPrefs.clock(this).let { c ->
+            clockView.layoutParams = (clockView.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+                gravity = when (c) {
+                    PlayerPrefs.CLOCK_BL -> android.view.Gravity.BOTTOM or android.view.Gravity.START
+                    PlayerPrefs.CLOCK_BR -> android.view.Gravity.BOTTOM or android.view.Gravity.END
+                    else -> android.view.Gravity.TOP or android.view.Gravity.END
+                }
+            }
+        }
         btnPause.setOnClickListener { togglePause(); keepOsd() }
         btnLive.setOnClickListener { goLive(); keepOsd() }
         findViewById<View>(R.id.btn_guide).setOnClickListener { showGuide() }
@@ -312,6 +347,7 @@ class PlayerActivity : Activity() {
         player = p
         Epg.onUpdate = epgListener
         playChannel()
+        updateClock()
     }
 
     override fun onPause() {
@@ -457,13 +493,13 @@ class PlayerActivity : Activity() {
     /** ◀ ▶ с пульта: шаг растёт, пока кнопку держат. Перемотка выполняется, когда кнопку отпустили. */
     private fun scrubKey(dir: Int, repeat: Int) {
         if (!canSeek()) { noSeekToast(); return }
-        val step = when {
-            repeat < 3 -> 15_000L
-            repeat < 10 -> MIN
-            repeat < 25 -> 5 * MIN
+        val by = when {
+            repeat < 3 -> step
+            repeat < 10 -> maxOf(step, MIN)
+            repeat < 25 -> maxOf(step, 5 * MIN)
             else -> 15 * MIN
         }
-        scrub = clamp((scrub ?: position()) + dir * step)
+        scrub = clamp((scrub ?: position()) + dir * by)
         timeline.target = scrub
         if (osd.visibility != View.VISIBLE) showOsd() else keepOsd()
         updateOsd()
@@ -535,12 +571,12 @@ class PlayerActivity : Activity() {
         val f = g.getTrackFormat(i)
         return if (type == C.TRACK_TYPE_VIDEO) {
             val h = if (f.height > 0) "${f.height}p" else getString(R.string.track_n, n)
-            if (f.bitrate > 0) "$h · ${String.format(Locale.getDefault(), "%.1f", f.bitrate / 1_000_000f)} Мбит/с" else h
+            if (f.bitrate > 0) "$h · ${String.format(Locale.getDefault(), "%.1f", f.bitrate / 1_000_000f)} ${getString(R.string.u_mbps)}" else h
         } else {
             val lang = f.language?.takeIf { it.isNotEmpty() && it != "und" }
                 ?.let { Locale(it).getDisplayLanguage(Locale.getDefault()).replaceFirstChar { c -> c.uppercase() } }
             val name = f.label ?: lang ?: getString(R.string.track_n, n)
-            val chs = when (f.channelCount) { 6 -> " · 5.1"; 8 -> " · 7.1"; 2 -> " · стерео"; 1 -> " · моно"; else -> "" }
+            val chs = when (f.channelCount) { 6 -> " · 5.1"; 8 -> " · 7.1"; 2 -> " · " + getString(R.string.snd_stereo); 1 -> " · " + getString(R.string.snd_mono); else -> "" }
             name + chs
         }
     }
@@ -604,6 +640,7 @@ class PlayerActivity : Activity() {
         if (focus && !osdButtons.hasFocus()) timeline.requestFocus()
         handler.removeCallbacks(tick); tick.run()
         keepOsd()
+        updateClock()
     }
 
     private fun keepOsd() {
@@ -615,6 +652,7 @@ class PlayerActivity : Activity() {
         osd.visibility = View.GONE
         handler.removeCallbacks(hideOsd)
         handler.removeCallbacks(tick)
+        updateClock()
     }
 
     private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -685,10 +723,12 @@ class PlayerActivity : Activity() {
         guide.visibility = View.VISIBLE
         fillGuide(keepPosition = false)
         guideList.requestFocus()
+        updateClock()
     }
 
     private fun hideGuide() {
         guide.visibility = View.GONE
+        updateClock()
     }
 
     /** Передачи канала для показа: прошедшие на глубину архива и сутки вперёд. */
@@ -793,7 +833,7 @@ class PlayerActivity : Activity() {
     private fun handleKey(key: Int, e: KeyEvent): Boolean {
         val guideOn = guide.visibility == View.VISIBLE
         val osdOn = osd.visibility == View.VISIBLE
-        if (digits.key(key)) return true
+        if (digits.key(key)) { updateClock(); return true }
         if (key == KeyEvent.KEYCODE_LAST_CHANNEL) { onNumber("0"); return true }
         if (listOpen) {
             keepList()
@@ -894,6 +934,7 @@ class PlayerActivity : Activity() {
         chlist.animate().translationX(0f).alpha(1f).setDuration(280)
             .setInterpolator(DecelerateInterpolator(2.2f)).start()
         chlistView.requestFocus()
+        updateClock()
         handler.removeCallbacks(listTick); handler.postDelayed(listTick, 30_000L)
         keepList()
     }
@@ -903,6 +944,7 @@ class PlayerActivity : Activity() {
         handler.removeCallbacks(hideList)
         if (!listOpen) return
         listOpen = false
+        updateClock()
         handler.removeCallbacks(listTick)
         hideProg()
         finishSwap()
@@ -980,9 +1022,11 @@ class PlayerActivity : Activity() {
         if (listOpen && !panelShowsGroups) handler.postDelayed(showProg, 110)
     }
 
+    private fun progFits() = resources.configuration.screenWidthDp >= 860
+
     private fun showProg() {
         // узкий экран (телефон) — места справа нет
-        if (!listOpen || panelShowsGroups || resources.configuration.screenWidthDp < 860) return
+        if (!listOpen || panelShowsGroups || !progFits()) return
         val ch = panelChannels.getOrNull(chlistView.selectedItemPosition) ?: current()
         val opened = chprog.visibility != View.VISIBLE
         val old = progPage.channel
@@ -1112,7 +1156,7 @@ class PlayerActivity : Activity() {
         chlistView.setSelection(panelGroups.indexOf(panelGroup).coerceAtLeast(0))
     }
 
-    private fun groupTitle(g: String) = when (g) { "" -> getString(R.string.g_all); FAV -> getString(R.string.g_fav); FIND -> getString(R.string.g_search); else -> g }
+    private fun groupTitle(g: String) = when (g) { "" -> getString(R.string.g_all); FAV -> getString(R.string.g_fav); FIND -> getString(R.string.g_search); else -> Playlist.groupName(g) }
 
     private fun find(q: String) = Pin.visible(this, Playlist.channels).filter { it.name.contains(q, ignoreCase = true) }
 
@@ -1173,10 +1217,12 @@ class PlayerActivity : Activity() {
             v.findViewById<TextView>(R.id.name).text = ch.name
             v.findViewById<TextView>(R.id.now).apply {
                 val prog = Epg.at(ch, System.currentTimeMillis())
-                text = prog?.let { "${clockFmt.format(Date(it.start))}  ${it.title}" } ?: ""
-                visibility = if (prog != null) View.VISIBLE else View.GONE
+                // программа показана правее, здесь только полоска; на узком экране (телефон) колонки справа нет — пишем под названием
+                val here = prog != null && !progFits()
+                text = if (here) "${clockFmt.format(Date(prog!!.start))}  ${prog.title}" else ""
+                visibility = if (here) View.VISIBLE else View.GONE
                 v.findViewById<ProgressBar>(R.id.now_bar).let { bar ->
-                    bar.visibility = visibility
+                    bar.visibility = if (prog != null) View.VISIBLE else View.GONE
                     if (prog != null) bar.progress =
                         ((System.currentTimeMillis() - prog.start) * 1000 / (prog.stop - prog.start).coerceAtLeast(1)).toInt().coerceIn(0, 1000)
                 }

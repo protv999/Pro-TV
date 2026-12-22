@@ -35,11 +35,23 @@ object PlayerPrefs {
     /** Режим экрана: 0 — вписать, 1 — заполнить (обрезать края), 2 — растянуть. */
     fun aspect(ctx: Context) = sp(ctx).getInt("aspect", 0)
     fun setAspect(ctx: Context, v: Int) = sp(ctx).edit().putInt("aspect", v).apply()
-    /** При открытии приложения сразу включать последний канал во весь экран. */
-    // Сразу во весь экран при открытии — по желанию, по умолчанию выключено
-    // (новый ключ: раньше было включено у всех, теперь у всех по умолчанию список на последнем канале).
-    fun autoplay(ctx: Context) = sp(ctx).getBoolean("autoplay_full", false)
-    fun setAutoplay(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("autoplay_full", v).apply()
+    /** Что открывать при запуске. До 0.9.2 была только галочка «последний канал во весь экран» — учитываем её. */
+    const val OPEN_LAST = 0; const val OPEN_FULL = 1; const val OPEN_LIST = 2; const val OPEN_FAV = 3
+    fun open(ctx: Context) = sp(ctx).getInt("open", if (sp(ctx).getBoolean("autoplay_full", false)) OPEN_FULL else OPEN_LAST)
+    fun setOpen(ctx: Context, v: Int) = sp(ctx).edit().putInt("open", v).apply()
+    /** Шаг перемотки архива, секунд. */
+    val STEPS = listOf(10, 30, 60, 300)
+    fun step(ctx: Context) = sp(ctx).getInt("step", 30)
+    fun setStep(ctx: Context, v: Int) = sp(ctx).edit().putInt("step", v).apply()
+    fun stepText(ctx: Context, s: Int = step(ctx)): String = if (s < 60) ctx.getString(R.string.n_sec, s) else ctx.getString(R.string.n_min, s / 60)
+    /** Часы поверх видео во весь экран. */
+    const val CLOCK_OFF = 0; const val CLOCK_TR = 1; const val CLOCK_BL = 2; const val CLOCK_BR = 3
+    fun clock(ctx: Context) = sp(ctx).getInt("clock", CLOCK_OFF)
+    fun setClock(ctx: Context, v: Int) = sp(ctx).edit().putInt("clock", v).apply()
+    /** Раз в сколько часов обновлять телепрограмму; 0 — при каждом запуске. */
+    val EPG_EVERY = listOf(0, 6, 12, 24)
+    fun epgEvery(ctx: Context) = sp(ctx).getInt("epg_every", 12)
+    fun setEpgEvery(ctx: Context, v: Int) = sp(ctx).edit().putInt("epg_every", v).apply()
     /** Открывать приложение при включении приставки. */
     fun boot(ctx: Context) = sp(ctx).getBoolean("boot", false)
     fun setBoot(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("boot", v).apply()
