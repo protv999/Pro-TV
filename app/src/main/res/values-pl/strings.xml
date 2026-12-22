@@ -3,10 +3,10 @@
     <string name="app_name">Moja TV</string>
     <string name="loading">Ładowanie…</string>
     <string name="activate_title">Kod tego urządzenia</string>
-    <string name="activate_hint">Otwórz panel administracyjny, wpisz ten kod\ni prześlij listę M3U / M3U8.\nKanały pojawią się tutaj automatycznie.</string>
-    <string name="activate_waiting">Czekam na listę…</string>
-    <string name="activate_downloading">Lista odebrana, ładuję…</string>
-    <string name="activate_downloading_pct">Lista odebrana, ładuję… %d%%</string>
+    <string name="activate_hint">Wyślij ten kod administratorowi — kanały pojawią się same, gdy tylko Cię podłączy.\n\nJeśli masz klucz od administratora, naciśnij „Wpisz klucz”.</string>
+    <string name="activate_waiting">Czekam na aktywację</string>
+    <string name="activate_downloading">Gotowe! Ładuję kanały…</string>
+    <string name="activate_downloading_pct">Gotowe! Ładuję kanały… %d%%</string>
     <string name="net_error">Brak połączenia z serwerem, próbuję ponownie… (%s)</string>
     <string name="playlist_error">Nie udało się wczytać listy: %s</string>
     <string name="playlist_empty">Na liście nie ma kanałów</string>
@@ -22,7 +22,7 @@
     <string name="cancel">Anuluj</string>
     <string name="fav_added">Dodano do ulubionych</string>
     <string name="fav_removed">Usunięto z ulubionych</string>
-    <string name="key_needed">Aplikację zainstalowano ponownie i potrzebny jest nowy klucz. Właściciel: panel administracyjny → klient %1$s → wydaj nowy klucz. Kanały pojawią się same.</string>
+    <string name="key_needed">Aby aktywować kanały, poproś administratora o aktywację kodu: napisz do niego lub wyślij zdjęcie ekranu. Kanały pojawią się same po aktywacji.\n\nJeśli masz klucz od administratora, naciśnij „Wpisz klucz”.</string>
     <string name="hint_tv">▲▼ wybór · ◀ grupy, jeszcze raz ◀ menu · OK — w oknie, jeszcze raz — pełny ekran · przytrzymaj OK — ulubione · cyfry — numer kanału</string>
     <string name="play_error">Kanał „%s” jest teraz niedostępny</string>
     <string name="buffering">Ładowanie kanału…</string>
@@ -214,7 +214,7 @@
     <string name="e_partial">plik nie pobrał się w całości</string>
     <string name="e_download">nie udało się pobrać</string>
     <string name="e_changed">lista zmieniła się podczas pobierania, spróbuj ponownie</string>
-    <string name="e_key">potrzebny jest nowy klucz urządzenia</string>
+    <string name="e_key">urządzenie nie jest aktywowane</string>
     <string name="d_clock_ok">Data i godzina są poprawne</string>
     <string name="d_clock_bad">Data i godzina są błędne — popraw je w ustawieniach urządzenia</string>
     <string name="d_inet_ok">Internet działa</string>
@@ -226,4 +226,15 @@
     <string name="d_slow">Duże pliki są pobierane w częściach (dostawca przerywa długie pobieranie)</string>
     <string name="d_ch_ok">Serwer bieżącego kanału jest dostępny</string>
     <string name="d_ch_bad">Serwer bieżącego kanału jest niedostępny — to po stronie dostawcy kanałów lub internetu</string>
+    <string name="activate_head">Podłącz kanały</string>
+    <string name="key_toast">Poproś administratora o aktywację kodu: %1$s</string>
+    <string name="key_btn">Wpisz klucz</string>
+    <string name="key_title">Wpisz klucz</string>
+    <string name="key_sub">6 cyfr od administratora</string>
+    <string name="key_checking">Sprawdzam klucz…</string>
+    <string name="key_bad">Klucz jest błędny lub już nieważny</string>
+    <string name="key_wait">Zbyt wiele prób — poczekaj 15 minut</string>
+    <string name="key_later">Spróbuj ponownie za minutę</string>
+    <string name="key_fail">Nie udało się: %s</string>
+    <string name="key_ok">Klucz przyjęty, ładuję kanały</string>
 </resources>

@@ -3,10 +3,10 @@
     <string name="app_name">Benim TV</string>
     <string name="loading">Yükleniyor…</string>
     <string name="activate_title">Bu cihazın kodu</string>
-    <string name="activate_hint">Yönetim panelini açın, bu kodu girin\nve M3U / M3U8 listesini yükleyin.\nKanallar burada otomatik olarak görünecek.</string>
-    <string name="activate_waiting">Liste bekleniyor…</string>
-    <string name="activate_downloading">Liste alındı, yükleniyor…</string>
-    <string name="activate_downloading_pct">Liste alındı, yükleniyor… %d%%</string>
+    <string name="activate_hint">Bu kodu yöneticiye gönderin; sizi bağladığı anda kanallar kendiliğinden görünecek.\n\nYönetici size bir anahtar verdiyse “Anahtar gir” düğmesine basın.</string>
+    <string name="activate_waiting">Etkinleştirme bekleniyor</string>
+    <string name="activate_downloading">Hazır! Kanallar yükleniyor…</string>
+    <string name="activate_downloading_pct">Hazır! Kanallar yükleniyor… %d%%</string>
     <string name="net_error">Sunucuya bağlanılamıyor, yeniden deneniyor… (%s)</string>
     <string name="playlist_error">Liste yüklenemedi: %s</string>
     <string name="playlist_empty">Listede kanal yok</string>
@@ -22,7 +22,7 @@
     <string name="cancel">İptal</string>
     <string name="fav_added">Favorilere eklendi</string>
     <string name="fav_removed">Favorilerden çıkarıldı</string>
-    <string name="key_needed">Uygulama yeniden yüklendi, yeni anahtar gerekiyor. Sahibi: yönetim paneli → müşteri %1$s → yeni anahtar ver. Kanallar kendiliğinden görünecek.</string>
+    <string name="key_needed">Kanalları etkinleştirmek için yöneticiden kodunuzu etkinleştirmesini isteyin: ona yazın veya ekranın fotoğrafını gönderin. Kanallar etkinleştirmeden sonra kendiliğinden görünecek.\n\nYönetici size bir anahtar verdiyse “Anahtar gir” düğmesine basın.</string>
     <string name="hint_tv">▲▼ seçim · ◀ gruplar, tekrar ◀ menü · OK — pencerede, tekrar — tam ekran · OK basılı tut — favoriler · rakamlar — kanal numarası</string>
     <string name="play_error">“%s” kanalı şu anda kullanılamıyor</string>
     <string name="buffering">Kanal yükleniyor…</string>
@@ -214,7 +214,7 @@
     <string name="e_partial">dosya tam indirilmedi</string>
     <string name="e_download">indirilemedi</string>
     <string name="e_changed">liste indirme sırasında değişti, tekrar deneyin</string>
-    <string name="e_key">yeni cihaz anahtarı gerekiyor</string>
+    <string name="e_key">cihaz etkinleştirilmedi</string>
     <string name="d_clock_ok">Tarih ve saat doğru</string>
     <string name="d_clock_bad">Tarih ve saat yanlış — cihaz ayarlarından düzeltin</string>
     <string name="d_inet_ok">İnternet çalışıyor</string>
@@ -226,4 +226,15 @@
     <string name="d_slow">Büyük dosyalar parça parça indiriliyor (sağlayıcı uzun indirmeleri kesiyor)</string>
     <string name="d_ch_ok">Geçerli kanalın sunucusu erişilebilir</string>
     <string name="d_ch_bad">Geçerli kanalın sunucusuna erişilemiyor — sorun kanal veya internet sağlayıcısında</string>
+    <string name="activate_head">Kanallarınızı bağlayın</string>
+    <string name="key_toast">Yöneticiden kodunuzu etkinleştirmesini isteyin: %1$s</string>
+    <string name="key_btn">Anahtar gir</string>
+    <string name="key_title">Anahtarı girin</string>
+    <string name="key_sub">Yöneticinin verdiği 6 rakam</string>
+    <string name="key_checking">Anahtar kontrol ediliyor…</string>
+    <string name="key_bad">Anahtar yanlış veya artık geçerli değil</string>
+    <string name="key_wait">Çok fazla deneme — 15 dakika bekleyin</string>
+    <string name="key_later">Bir dakika sonra tekrar deneyin</string>
+    <string name="key_fail">Olmadı: %s</string>
+    <string name="key_ok">Anahtar kabul edildi, kanallar yükleniyor</string>
 </resources>

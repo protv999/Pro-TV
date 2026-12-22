@@ -41,36 +41,53 @@ object Dialogs {
      * Ввод 4 цифр PIN-кода. [onPin] получает набранный код и возвращает текст ошибки
      * (ячейки «качнутся», код сотрётся) или null — тогда окно закрывается.
      */
-    fun pin(ctx: Context, title: String, sub: String, onPin: (String) -> String?): Dialog {
+    fun pin(ctx: Context, title: String, sub: String, onPin: (String) -> String?): Dialog =
+        digits(ctx, R.drawable.ic_lock, title, sub, 4, hide = true) { code, done -> done(onPin(code)) }
+
+    /**
+     * Ввод ключа подключения (6 цифр, видны). [onKey] проверяет ключ на сервере и зовёт done:
+     * null — принят, окно закрывается; текст — ошибка, можно набрать заново.
+     */
+    fun key(ctx: Context, onKey: (String, (String?) -> Unit) -> Unit): Dialog =
+        digits(ctx, R.drawable.ic_key, ctx.getString(R.string.key_title), ctx.getString(R.string.key_sub), 6, hide = false, onKey)
+
+    private fun digits(ctx: Context, icon: Int, title: String, sub: String, len: Int, hide: Boolean, submit: (String, (String?) -> Unit) -> Unit): Dialog {
         val v = LayoutInflater.from(ctx).inflate(R.layout.dialog_pin, null)
         val dlg = base(ctx, v)
+        v.findViewById<android.widget.ImageView>(R.id.pin_icon).setImageResource(icon)
         v.findViewById<TextView>(R.id.pin_title).text = title
         v.findViewById<TextView>(R.id.pin_sub).text = sub
         val err = v.findViewById<TextView>(R.id.pin_err)
         val row = v.findViewById<LinearLayout>(R.id.pin_cells)
-        val cells = listOf(R.id.pin_c0, R.id.pin_c1, R.id.pin_c2, R.id.pin_c3).map { v.findViewById<TextView>(it) }
+        val cells = listOf(R.id.pin_c0, R.id.pin_c1, R.id.pin_c2, R.id.pin_c3, R.id.pin_c4, R.id.pin_c5).take(len).map { v.findViewById<TextView>(it) }
+        cells.forEach { it.visibility = View.VISIBLE }
+        // шесть ячеек должны уместиться и на телефоне
+        if (len > 4) cells.forEach { c -> c.layoutParams = (c.layoutParams as LinearLayout.LayoutParams).apply { val d = ctx.resources.displayMetrics.density; width = (44 * d).toInt(); marginStart = (4 * d).toInt(); marginEnd = marginStart } }
         val code = StringBuilder()
         var busy = false
 
         fun render() {
-            cells.forEachIndexed { i, c -> c.text = if (i < code.length) "●" else ""; c.isActivated = i == code.length }
+            cells.forEachIndexed { i, c -> c.text = if (i >= code.length) "" else if (hide) "●" else code[i].toString(); c.isActivated = i == code.length }
         }
         fun add(d: Char) {
-            if (busy || code.length >= 4) return
+            if (busy || code.length >= len) return
             code.append(d)
             err.text = ""
             render()
             cells[code.length - 1].apply { scaleX = 0.7f; scaleY = 0.7f; animate().scaleX(1f).scaleY(1f).setDuration(160).start() }
-            if (code.length == 4) {
+            if (code.length == len) {
                 busy = true
                 v.postDelayed({
-                    val e = onPin(code.toString())
-                    if (e == null) { dlg.dismiss(); return@postDelayed }
-                    err.text = e
-                    ObjectAnimator.ofFloat(row, "translationX", 0f, 22f, -22f, 14f, -14f, 6f, 0f).setDuration(380).start()
-                    code.setLength(0)
-                    render()
-                    busy = false
+                    submit(code.toString()) { e ->
+                        row.animate().alpha(1f).setDuration(120).start()
+                        if (e == null) { if (dlg.isShowing) runCatching { dlg.dismiss() }; return@submit }
+                        err.text = e
+                        ObjectAnimator.ofFloat(row, "translationX", 0f, 22f, -22f, 14f, -14f, 6f, 0f).setDuration(380).start()
+                        code.setLength(0)
+                        render()
+                        busy = false
+                    }
+                    if (busy && !hide && dlg.isShowing) { err.setText(R.string.key_checking); row.animate().alpha(0.5f).setDuration(200).start() }
                 }, 180)
             }
         }
@@ -79,6 +96,9 @@ object Dialogs {
         val keys = v.findViewById<GridLayout>(R.id.pin_keys)
         for (i in 0 until keys.childCount) {
             val b = keys.getChildAt(i) as Button
+            // узкий телефон: три колонки кнопок должны поместиться
+            val room = ctx.resources.configuration.screenWidthDp - 32 - 64 - 24
+            if (room < 324) b.layoutParams = b.layoutParams.apply { width = (room / 3f * ctx.resources.displayMetrics.density).toInt() }
             when (b.id) {
                 R.id.pin_del -> b.setOnClickListener { del() }
                 R.id.pin_cancel -> b.setOnClickListener { dlg.dismiss() }

@@ -3,10 +3,10 @@
     <string name="app_name">My TV</string>
     <string name="loading">Loading…</string>
     <string name="activate_title">This device\'s code</string>
-    <string name="activate_hint">Open the admin panel, enter this code\nand upload an M3U / M3U8 playlist.\nChannels will appear here automatically.</string>
-    <string name="activate_waiting">Waiting for a playlist…</string>
-    <string name="activate_downloading">Playlist received, loading…</string>
-    <string name="activate_downloading_pct">Playlist received, loading… %d%%</string>
+    <string name="activate_hint">Send this code to the administrator — your channels will appear as soon as you are connected.\n\nIf the administrator gave you a key, press “Enter key”.</string>
+    <string name="activate_waiting">Waiting for activation</string>
+    <string name="activate_downloading">Done! Loading channels…</string>
+    <string name="activate_downloading_pct">Done! Loading channels… %d%%</string>
     <string name="net_error">No connection to the server, retrying… (%s)</string>
     <string name="playlist_error">Could not load the playlist: %s</string>
     <string name="playlist_empty">The playlist has no channels</string>
@@ -22,7 +22,7 @@
     <string name="cancel">Cancel</string>
     <string name="fav_added">Added to favorites</string>
     <string name="fav_removed">Removed from favorites</string>
-    <string name="key_needed">The app was reinstalled and needs a new key. Owner: admin panel → client %1$s → issue a new key. Channels will appear by themselves.</string>
+    <string name="key_needed">To activate your channels, ask the administrator to activate your code: write to them or send a photo of this screen. Channels will appear right after activation.\n\nIf the administrator gave you a key, press “Enter key”.</string>
     <string name="hint_tv">▲▼ select · ◀ groups, ◀ again for menu · OK — play in window, again — full screen · hold OK — favorites · digits — channel number</string>
     <string name="play_error">Channel “%s” is unavailable right now</string>
     <string name="buffering">Loading channel…</string>
@@ -214,7 +214,7 @@
     <string name="e_partial">the file was not fully downloaded</string>
     <string name="e_download">download failed</string>
     <string name="e_changed">the playlist changed during download, please try again</string>
-    <string name="e_key">a new device key is needed</string>
+    <string name="e_key">the device is not activated</string>
     <string name="d_clock_ok">Date and time are correct</string>
     <string name="d_clock_bad">Date and time are wrong — fix them in device settings</string>
     <string name="d_inet_ok">Internet works</string>
@@ -226,4 +226,15 @@
     <string name="d_slow">Large files are downloaded in parts (your provider cuts long downloads)</string>
     <string name="d_ch_ok">The current channel\'s server is available</string>
     <string name="d_ch_bad">The current channel\'s server is unavailable — the issue is with the channel supplier or your provider</string>
+    <string name="activate_head">Connect your channels</string>
+    <string name="key_toast">Ask the administrator to activate your code: %1$s</string>
+    <string name="key_btn">Enter key</string>
+    <string name="key_title">Enter your key</string>
+    <string name="key_sub">6 digits from the administrator</string>
+    <string name="key_checking">Checking the key…</string>
+    <string name="key_bad">The key is wrong or no longer valid</string>
+    <string name="key_wait">Too many attempts — wait 15 minutes</string>
+    <string name="key_later">Please try again in a minute</string>
+    <string name="key_fail">It didn\'t work: %s</string>
+    <string name="key_ok">Key accepted, loading channels</string>
 </resources>

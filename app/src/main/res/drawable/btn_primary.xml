@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Главная кнопка: синяя, в фокусе — белая -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" android:enterFadeDuration="140" android:exitFadeDuration="180">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle"><solid android:color="#F5F7FF" /><corners android:radius="26dp" /></shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle"><gradient android:angle="0" android:startColor="#3D7BFF" android:endColor="#6A5BFF" /><corners android:radius="26dp" /></shape>
+    </item>
+</selector>

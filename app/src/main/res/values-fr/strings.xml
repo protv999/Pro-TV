@@ -3,10 +3,10 @@
     <string name="app_name">Ma TV</string>
     <string name="loading">Chargement…</string>
     <string name="activate_title">Code de cet appareil</string>
-    <string name="activate_hint">Ouvrez le panneau d\'administration, saisissez ce code\net envoyez une playlist M3U / M3U8.\nLes chaînes apparaîtront ici automatiquement.</string>
-    <string name="activate_waiting">En attente de la playlist…</string>
-    <string name="activate_downloading">Playlist reçue, chargement…</string>
-    <string name="activate_downloading_pct">Playlist reçue, chargement… %d%%</string>
+    <string name="activate_hint">Envoyez ce code à l\'administrateur : les chaînes apparaîtront dès qu\'il vous aura connecté.\n\nSi l\'administrateur vous a donné une clé, appuyez sur « Saisir la clé ».</string>
+    <string name="activate_waiting">En attente d\'activation</string>
+    <string name="activate_downloading">C\'est prêt ! Chargement des chaînes…</string>
+    <string name="activate_downloading_pct">C\'est prêt ! Chargement des chaînes… %d%%</string>
     <string name="net_error">Pas de connexion au serveur, nouvel essai… (%s)</string>
     <string name="playlist_error">Impossible de charger la playlist : %s</string>
     <string name="playlist_empty">La playlist ne contient aucune chaîne</string>
@@ -22,7 +22,7 @@
     <string name="cancel">Annuler</string>
     <string name="fav_added">Ajoutée aux favoris</string>
     <string name="fav_removed">Retirée des favoris</string>
-    <string name="key_needed">L\'application a été réinstallée et a besoin d\'une nouvelle clé. Propriétaire : panneau d\'administration → client %1$s → délivrer une nouvelle clé. Les chaînes apparaîtront d\'elles-mêmes.</string>
+    <string name="key_needed">Pour activer les chaînes, demandez à l\'administrateur d\'activer votre code : écrivez-lui ou envoyez une photo de l\'écran. Les chaînes apparaîtront après l\'activation.\n\nSi l\'administrateur vous a donné une clé, appuyez sur « Saisir la clé ».</string>
     <string name="hint_tv">▲▼ choisir · ◀ groupes, encore ◀ menu · OK — en fenêtre, encore — plein écran · maintenir OK — favoris · chiffres — numéro de chaîne</string>
     <string name="play_error">La chaîne « %s » est indisponible pour le moment</string>
     <string name="buffering">Chargement de la chaîne…</string>
@@ -214,7 +214,7 @@
     <string name="e_partial">le fichier n\'a pas été téléchargé en entier</string>
     <string name="e_download">téléchargement impossible</string>
     <string name="e_changed">la playlist a changé pendant le téléchargement, réessayez</string>
-    <string name="e_key">une nouvelle clé d\'appareil est nécessaire</string>
+    <string name="e_key">l\'appareil n\'est pas activé</string>
     <string name="d_clock_ok">Date et heure correctes</string>
     <string name="d_clock_bad">Date et heure fausses : corrigez-les dans les paramètres de l\'appareil</string>
     <string name="d_inet_ok">Internet fonctionne</string>
@@ -226,4 +226,15 @@
     <string name="d_slow">Les gros fichiers sont téléchargés par parties (le fournisseur coupe les longs téléchargements)</string>
     <string name="d_ch_ok">Le serveur de la chaîne actuelle est disponible</string>
     <string name="d_ch_bad">Le serveur de la chaîne actuelle est indisponible : cela dépend du fournisseur des chaînes ou d\'internet</string>
+    <string name="activate_head">Connectez vos chaînes</string>
+    <string name="key_toast">Demandez à l\'administrateur d\'activer votre code : %1$s</string>
+    <string name="key_btn">Saisir la clé</string>
+    <string name="key_title">Saisissez la clé</string>
+    <string name="key_sub">6 chiffres donnés par l\'administrateur</string>
+    <string name="key_checking">Vérification de la clé…</string>
+    <string name="key_bad">La clé est incorrecte ou n\'est plus valable</string>
+    <string name="key_wait">Trop de tentatives : attendez 15 minutes</string>
+    <string name="key_later">Réessayez dans une minute</string>
+    <string name="key_fail">Échec : %s</string>
+    <string name="key_ok">Clé acceptée, chargement des chaînes</string>
 </resources>

@@ -185,6 +185,19 @@
   .h-item .live { color:var(--good-t); }
   .chitem .c-g { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
+  /* подключить клиента: по коду или ключом */
+  .seg { display:grid; grid-template-columns:1fr 1fr; gap:10px; max-width:860px; margin-bottom:16px; }
+  .seg button { display:flex; align-items:center; gap:14px; padding:15px 18px; border:1px solid var(--line); border-radius:14px; background:var(--panel); color:var(--muted); cursor:pointer; text-align:left; transition:border-color .2s, background .2s; }
+  .seg button:hover { border-color:var(--line2); }
+  .seg button.on { border-color:var(--accent); background:linear-gradient(135deg, rgba(51,140,237,.16), rgba(51,140,237,.04)); }
+  .seg svg { width:24px; height:24px; flex:none; } .seg button.on svg { color:var(--accent2); }
+  .seg b { display:block; color:var(--text); font-size:15px; } .seg span span { font-size:13px; }
+  .key-out { display:flex; align-items:center; gap:22px; flex-wrap:wrap; margin-top:20px; padding:20px 22px; border-radius:14px; border:1px solid rgba(51,140,237,.45);
+    background:linear-gradient(135deg, rgba(51,140,237,.2), rgba(51,140,237,.05)); animation:keyin .35s cubic-bezier(.2,0,0,1); }
+  @keyframes keyin { from { opacity:0; transform:translateY(8px); } }
+  .key-out .k { font:700 40px ui-monospace,Consolas,monospace; letter-spacing:.16em; }
+  @media (max-width: 620px) { .seg { grid-template-columns:1fr; } }
+
   @media (max-width: 980px) {
     #app { flex-direction:column; }
     nav { width:auto; height:auto; position:static; flex-direction:row; flex-wrap:wrap; align-items:center; padding:10px; gap:4px; }
@@ -269,13 +282,26 @@
 
     <!-- ===== Подключить клиента ===== -->
     <section id="page-connect" class="hidden">
-      <div class="page-head"><div><h1>Подключить клиента</h1><p>Введите код с экрана телевизора и добавьте плейлист M3U / M3U8</p></div></div>
+      <div class="page-head"><div><h1>Подключить клиента</h1><p id="conn-sub"></p></div></div>
+      <div class="seg" role="tablist">
+        <button id="byCode" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/></svg><span><b>По коду клиента</b><span>Клиент прислал код с экрана</span></span></button>
+        <button id="byKey" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="m11.2 11.8 8.3-8.3M16 7l3 3M13.5 9.5l2 2"/></svg><span><b>Выдать ключ</b><span>Клиент сам введёт ключ в приложении</span></span></button>
+      </div>
       <div class="card" style="max-width:860px">
+        <div id="blockCode">
         <div id="editing" class="hidden" style="margin-bottom:6px"></div>
         <label for="code">Код с экрана телевизора (6 цифр)</label>
         <input id="code" type="text" inputmode="numeric" maxlength="7" placeholder="000000" autocomplete="off"
           style="font:700 26px ui-monospace,Consolas,monospace; letter-spacing:.3em; max-width:260px">
         <div id="fresh" class="row" style="margin-top:10px"></div>
+        </div>
+        <div id="blockKey" class="hidden">
+          <label style="margin-top:0">Сколько действует ключ</label>
+          <div class="chips" id="kTime"></div>
+          <label>Сколько раз можно ввести</label>
+          <div class="chips" id="kUses"></div>
+          <p class="muted" style="margin:10px 0 0; font-size:13px" id="kHint"></p>
+        </div>
         <label for="note">Примечание (необязательно, видно только вам)</label>
         <textarea id="note" maxlength="500" placeholder="Например: Иван, ТВ на кухне, оплачено до 01.03"></textarea>
         <div class="tabs"><button id="tUrl" class="on">Ссылка на M3U / M3U8</button><button id="tFile">Файл M3U / M3U8</button></div>
@@ -289,9 +315,15 @@
           <button class="btn ghost" id="resetForm">Очистить</button>
           <span id="sendResult"></span>
         </div>
+        <div id="keyOut"></div>
       </div>
 
-      <div class="card" style="margin-top:16px">
+      <div class="card hidden" id="cardKeys" style="margin-top:16px">
+        <div class="card-head"><h2>Выданные ключи</h2><span class="muted" id="keys-sum"></span></div>
+        <div class="table-wrap"><table><thead><tr><th>Ключ</th><th>Примечание</th><th>Состояние</th><th>Использован</th><th>Плейлист</th><th>Создан</th><th></th></tr></thead><tbody id="keys"></tbody></table></div>
+      </div>
+
+      <div class="card" id="cardJournal" style="margin-top:16px">
         <div class="card-head">
           <h2>Последние добавленные</h2>
           <div class="row"><span class="muted">Показывать</span>
@@ -418,7 +450,7 @@ const isOnline = (c) => c.seen && now() - c.seen < ONLINE;
 const isWatching = (c) => isOnline(c) && c.watching && c.channel;
 const needsKey = (c) => c.secured && c.keyfail > 0;
 function statusBadge(c) {
-  if (needsKey(c)) return '<span class="badge wait">Просит новый ключ</span><span class="sub">' + ago(c.keyfail) + "</span>";
+  if (needsKey(c)) return '<span class="badge wait">Ждёт активации</span><span class="sub">' + ago(c.keyfail) + "</span>";
   if (isWatching(c)) return '<span class="badge watch" title="' + esc(c.channel) + '">Смотрит: ' + esc(c.channel.length > 26 ? c.channel.slice(0, 25) + "…" : c.channel) + "</span>";
   if (isOnline(c)) return '<span class="badge on">В сети</span>';
   return '<span class="badge">Не в сети</span><span class="sub">' + (c.seen ? "был " + ago(c.seen) : "") + "</span>";
@@ -557,7 +589,7 @@ async function loadUpdate() {
   const dv = d.devices;
   $("sec-now").innerHTML = "Устройств с секретным ключом: <b style=\"color:var(--text)\">" + fmtN(dv.secured) + " из " + fmtN(dv.total) + "</b>" +
     (dv.total - dv.secured ? '<div style="margin-top:4px">Без ключа: ' + fmtN(dv.total - dv.secured) + " — старые версии, им ещё нужно обновиться</div>" : "") +
-    (dv.needKey ? '<div style="margin-top:4px;color:var(--warn,#f5a623)">Просят новый ключ: ' + fmtN(dv.needKey) + " — откройте «Клиенты», у них отметка «Просит новый ключ»</div>" : "");
+    (dv.needKey ? '<div style="margin-top:4px;color:var(--warn,#f5a623)">Ждут активации: ' + fmtN(dv.needKey) + " — откройте «Клиенты» и нажмите «Активировать»</div>" : "");
   $("sec-strict").checked = d.strict;
 }
 $("upd-send").onclick = async () => {
@@ -678,7 +710,67 @@ function barChart(el, data, unit) {
 }
 
 // ====================== ПОДКЛЮЧИТЬ КЛИЕНТА ======================
-let mode = "url";
+let mode = "url", by = "code";
+let keyMin = 60, keyUses = 1, keys = [];
+const K_TIME = [[30, "30 минут"], [60, "1 час"], [120, "2 часа"], [1440, "Сутки"], [10080, "7 дней"]];
+const K_USES = [[1, "1 раз"], [2, "2 раза"], [3, "3 раза"], [5, "5 раз"], [10, "10 раз"], [0, "Без ограничения"]];
+$("byCode").onclick = () => setBy("code");
+$("byKey").onclick = () => setBy("key");
+$("kTime").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) { keyMin = +b.dataset.v; renderKeyOptions(); } };
+$("kUses").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) { keyUses = +b.dataset.v; renderKeyOptions(); } };
+function setBy(v) {
+  by = v;
+  const k = v === "key";
+  $("byCode").classList.toggle("on", !k); $("byKey").classList.toggle("on", k);
+  $("blockCode").classList.toggle("hidden", k); $("blockKey").classList.toggle("hidden", !k);
+  $("cardJournal").classList.toggle("hidden", k); $("cardKeys").classList.toggle("hidden", !k);
+  $("conn-sub").textContent = k ? "Создайте ключ с плейлистом и отправьте его клиенту — каналы появятся, как только он введёт ключ"
+                                : "Введите код с экрана телевизора и добавьте плейлист M3U / M3U8";
+  $("send").textContent = k ? "Создать ключ" : "Добавить плейлист";
+  $("sendResult").innerHTML = ""; $("keyOut").innerHTML = "";
+  renderKeyOptions();
+  if (k) loadKeys();
+}
+function renderKeyOptions() {
+  const chips = (list, cur) => list.map(([v, t]) => '<button class="chip' + (v === cur ? " on" : "") + '" data-v="' + v + '">' + t + "</button>").join("");
+  $("kTime").innerHTML = chips(K_TIME, keyMin); $("kUses").innerHTML = chips(K_USES, keyUses);
+  const t = K_TIME.find((x) => x[0] === keyMin)[1].toLowerCase();
+  $("kHint").textContent = keyUses === 1 ? "Ключ сработает один раз. Если его не введут за это время (" + t + "), он перестанет действовать."
+    : keyUses ? "Ключ сработает " + K_USES.find((x) => x[0] === keyUses)[1] + ", но не дольше выбранного времени (" + t + ")."
+    : "Ключ смогут вводить сколько угодно раз, пока он действует (" + t + "). Не публикуйте его в открытых чатах.";
+}
+const keyLeft = (k) => { const m = Math.ceil((k.expires - now()) / 60000); return m < 60 ? m + " мин" : m < 1440 ? Math.floor(m / 60) + " ч" + (m % 60 ? " " + m % 60 + " мин" : "") : Math.floor(m / 1440) + " дн " + Math.floor(m % 1440 / 60) + " ч"; };
+const keySpent = (k) => k.maxUses > 0 && k.uses >= k.maxUses;
+const keyActive = (k) => !keySpent(k) && k.expires > now();
+const spaced = (k) => k.slice(0, 3) + " " + k.slice(3);
+async function loadKeys() {
+  try { keys = (await api("/api/admin/keys")).keys; } catch (e) { $("keys").innerHTML = '<tr><td colspan="7" class="empty bad">' + esc(e.message) + "</td></tr>"; return; }
+  renderKeys();
+}
+function renderKeys() {
+  const act = keys.filter(keyActive).length;
+  $("keys-sum").textContent = act ? "действует сейчас: " + act : "";
+  const list = [...keys].sort((a, b) => keyActive(b) - keyActive(a) || b.created - a.created);
+  $("keys").innerHTML = list.length ? list.map((k) => {
+    const on = keyActive(k);
+    const state = on ? '<span class="badge on">Действует</span><span class="sub">ещё ' + keyLeft(k) + "</span>"
+      : keySpent(k) ? '<span class="badge">Использован</span>' : '<span class="badge">Истёк</span><span class="sub">' + dt(k.expires) + "</span>";
+    const who = k.usedBy.map((u) => { const c = clients.find((x) => x.code === u.code);
+      return c ? '<button class="chip" data-open="' + u.code + '" title="' + esc(dt(u.ts)) + '">' + u.code + "</button>" : '<span class="muted">' + u.code + "</span>"; }).join(" ");
+    return '<tr' + (on ? "" : ' style="opacity:.6"') + '><td class="code">' + k.key + '</td><td class="note" title="' + esc(k.note) + '">' + esc(k.note || "—") + "</td><td>" + state +
+      "</td><td>" + k.uses + (k.maxUses ? " из " + k.maxUses : "") + (who ? '<div class="chips" style="margin-top:4px">' + who + "</div>" : "") + "</td><td>" + (k.kind === "file" ? "Файл" : "Ссылка") +
+      '<span class="sub">' + chs(k.channels) + "</span></td><td>" + ago(k.created) + '</td><td><div class="actions">' +
+      (on ? '<button class="btn ghost sm" data-kcopy="' + k.key + '">Копировать</button>' : "") +
+      '<button class="btn danger sm" data-kdel="' + k.key + '">Удалить</button></div></td></tr>';
+  }).join("") : '<tr><td colspan="7" class="empty">Ключей пока нет. Выберите срок, добавьте плейлист и нажмите «Создать ключ».</td></tr>';
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-kcopy],[data-kdel]"); if (!b) return;
+  if (b.dataset.kcopy) { try { await navigator.clipboard.writeText(b.dataset.kcopy); b.textContent = "Скопировано"; } catch { prompt("Скопируйте ключ:", b.dataset.kcopy); } return; }
+  const k = keys.find((x) => x.key === b.dataset.kdel);
+  if (k && keyActive(k) && !confirm("Удалить ключ " + k.key + "? Ввести его больше не получится. Кто уже подключился, останется подключён.")) return;
+  try { await api("/api/admin/key-delete", { body: { key: b.dataset.kdel } }); if ($("keyOut").dataset.key === b.dataset.kdel) $("keyOut").innerHTML = ""; await loadKeys(); } catch (err) { alert(err.message); }
+});
 $("tUrl").onclick = () => setMode("url");
 $("tFile").onclick = () => setMode("file");
 function setMode(m) {
@@ -689,26 +781,31 @@ function setMode(m) {
 $("code").oninput = () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); showEditing(); };
 $("journalN").value = localStorage.getItem("ptv_journal") || "5";
 $("journalN").onchange = () => { localStorage.setItem("ptv_journal", $("journalN").value); renderJournal(); };
-$("resetForm").onclick = () => { $("code").value = ""; $("note").value = ""; $("url").value = ""; $("epg").value = ""; $("file").value = ""; $("sendResult").innerHTML = ""; showEditing(); };
+$("resetForm").onclick = () => { $("code").value = ""; $("note").value = ""; $("url").value = ""; $("epg").value = ""; $("file").value = ""; $("sendResult").innerHTML = ""; $("keyOut").innerHTML = ""; showEditing(); };
 
 async function loadConnect() {
   try { clients = (await api("/api/admin/clients")).clients; } catch (e) { $("journal").innerHTML = '<tr><td colspan="6" class="empty bad">' + esc(e.message) + "</td></tr>"; return; }
-  renderJournal(); renderFresh(); showEditing();
+  renderJournal(); renderFresh(); showEditing(); setBy(by);
   timers.push(setInterval(async () => {
     if (page !== "connect" || document.hidden) return;
-    try { clients = (await api("/api/admin/clients")).clients; renderJournal(); renderFresh(); } catch {}
+    try { clients = (await api("/api/admin/clients")).clients; renderJournal(); renderFresh(); if (by === "key") await loadKeys(); } catch {}
   }, 15000));
 }
 function renderFresh() {
   // устройства, которые недавно открыли приложение и ждут плейлист — нажмите, чтобы подставить код
-  const fresh = clients.filter((c) => !c.kind).sort((a, b) => b.created - a.created).slice(0, 6);
-  $("fresh").innerHTML = fresh.length ? '<span class="muted" style="font-size:13px">Ждут плейлист:</span>' + fresh.map((c) =>
-    '<button class="chip" data-fill="' + c.code + '" title="Появился ' + esc(ago(c.created)) + '"><b class="num">' + c.code + '</b><span class="n">' + esc(ago(c.created)) + "</span></button>").join("") : "";
+  const fresh = clients.filter((c) => !c.kind || needsKey(c)).sort((a, b) => Math.max(b.created, b.keyfail) - Math.max(a.created, a.keyfail)).slice(0, 6);
+  $("fresh").innerHTML = fresh.length ? '<span class="muted" style="font-size:13px">Ждут активации:</span>' + fresh.map((c) =>
+    '<button class="chip" data-fill="' + c.code + '" title="' + (c.keyfail ? "Переустановил приложение " : "Появился ") + esc(ago(c.keyfail || c.created)) + '"><b class="num">' + c.code + '</b><span class="n">' + esc(ago(c.keyfail || c.created)) + "</span></button>").join("") : "";
 }
 function showEditing() {
   const c = clients.find((x) => x.code === $("code").value);
   const el = $("editing");
-  if (c && c.kind) {
+  if (c && c.kind && needsKey(c)) {
+    // приложение переустановили: плейлист уже есть, достаточно активировать
+    el.innerHTML = '<div class="row"><span class="badge wait">Ждёт активации</span><span class="muted">У клиента ' + c.code + " уже есть плейлист" + (c.channels ? " (" + chs(c.channels) + ")" : "") +
+      " — приложение переустановили.</span>" + '<button class="btn sm" data-activate="' + c.code + '">Активировать с тем же плейлистом</button></div>';
+    el.classList.remove("hidden");
+  } else if (c && c.kind) {
     el.innerHTML = '<span class="badge watch plain">Редактирование</span> <span class="muted">У клиента ' + c.code + " сейчас " + (c.kind === "file" ? "файл" : "ссылка") +
       (c.channels ? ", " + chs(c.channels) : "") + ". Новый плейлист заменит старый.</span>";
     el.classList.remove("hidden");
@@ -716,9 +813,9 @@ function showEditing() {
 }
 function pick(code) {
   const c = clients.find((x) => x.code === code);
-  go("connect");
+  by = "code"; go("connect");
   setTimeout(() => {
-    $("code").value = code; $("note").value = c ? c.note : ""; $("epg").value = c ? c.epg || "" : ""; $("sendResult").innerHTML = "";
+    setBy("code"); $("code").value = code; $("note").value = c ? c.note : ""; $("epg").value = c ? c.epg || "" : ""; $("sendResult").innerHTML = "";
     if (c && c.kind === "url") { setMode("url"); $("url").value = c.url; }
     if (c && c.kind === "file") setMode("file");
     showEditing(); window.scrollTo({ top: 0, behavior: "smooth" }); $("code").focus();
@@ -727,8 +824,9 @@ function pick(code) {
 
 $("send").onclick = async () => {
   const out = $("sendResult"), btn = $("send");
-  const code = $("code").value;
-  if (!/^\d{6}$/.test(code)) return result(out, "err", "Ошибка добавления: введите 6 цифр кода");
+  const code = $("code").value, k = by === "key";
+  $("keyOut").innerHTML = "";
+  if (!k && !/^\d{6}$/.test(code)) return result(out, "err", "Ошибка добавления: введите 6 цифр кода");
   btn.disabled = true;
   try {
     let text, fileName = "";
@@ -748,6 +846,19 @@ $("send").onclick = async () => {
     if (!pl.channels.length) throw new Error("в плейлисте не найдено ни одного канала");
     const epg = $("epg").value.trim();
     if (epg && !/^https?:\/\//i.test(epg)) throw new Error("ссылка на EPG должна начинаться с http:// или https://");
+    if (k) {
+      let fid = "";
+      if (mode === "file") { result(out, "busy", "Загружаю файл…"); fid = (await api("/api/admin/key-upload", { body: $("file").files[0] })).fid; }
+      const r = await api("/api/admin/key-create", { body: { note: $("note").value.trim(), kind: mode, url: $("url").value.trim(), fid, fileName,
+        channels: pl.channels.length, groups: pl.groups, epg, epgAuto: pl.epgAuto, archive: pl.archive, minutes: keyMin, uses: keyUses } });
+      out.innerHTML = "";
+      $("keyOut").dataset.key = r.key;
+      $("keyOut").innerHTML = '<div class="key-out"><div class="k">' + spaced(r.key) + '</div><div style="flex:1; min-width:220px"><b>Ключ готов — отправьте его клиенту</b><div class="muted" style="margin-top:3px">Действует до ' +
+        dt(r.expires) + " · " + K_USES.find((x) => x[0] === keyUses)[1].toLowerCase() + " · " + chs(pl.channels.length) + '</div><div class="muted" style="margin-top:3px">В приложении: «Ввести ключ» на экране с кодом</div></div>' +
+        '<button class="btn" data-kcopy="' + r.key + '">Копировать</button></div>';
+      await loadKeys();
+      return;
+    }
     if (mode === "file") { result(out, "busy", "Загружаю файл…"); await api("/api/admin/upload?code=" + code, { body: $("file").files[0] }); }
     await api("/api/admin/assign", { body: { code, note: $("note").value.trim(), kind: mode, url: $("url").value.trim(), fileName,
       channels: pl.channels.length, groups: pl.groups, epg, epgAuto: pl.epgAuto, archive: pl.archive } });
@@ -756,7 +867,7 @@ $("send").onclick = async () => {
     clients = (await api("/api/admin/clients")).clients;
     renderJournal(); renderFresh(); showEditing();
   } catch (e) {
-    result(out, "err", "Ошибка добавления: " + e.message);
+    result(out, "err", (k ? "Ключ не создан: " : "Ошибка добавления: ") + e.message);
   } finally { btn.disabled = false; }
 };
 
@@ -775,9 +886,15 @@ function renderJournal() {
 
 // общие кнопки в таблицах
 document.addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-pick],[data-clear],[data-del],[data-open],[data-fill]");
+  const b = e.target.closest("[data-pick],[data-clear],[data-del],[data-open],[data-fill],[data-activate]");
   if (!b) return;
   e.stopPropagation();
+  if (b.dataset.activate) {
+    b.disabled = true;
+    try { await api("/api/admin/resetkey", { body: { code: b.dataset.activate } }); await refreshAfterChange(); if (drawerCode === b.dataset.activate) openClient(drawerCode); }
+    catch (err) { alert(err.message); b.disabled = false; }
+    return;
+  }
   if (b.dataset.fill) { $("code").value = b.dataset.fill; showEditing(); $("note").focus(); return; }
   if (b.dataset.pick) { closeDrawer(); return pick(b.dataset.pick); }
   if (b.dataset.open) return openClient(b.dataset.open);
@@ -799,7 +916,7 @@ async function deleteClient(code) {
 // ====================== КЛИЕНТЫ ======================
 let filter = "all";
 const FILTERS = [["all", "Все", () => true], ["online", "В сети", isOnline], ["watching", "Смотрят", isWatching],
-  ["playlist", "С плейлистом", (c) => !!c.kind], ["waiting", "Ждут плейлист", (c) => !c.kind]];
+  ["playlist", "С плейлистом", (c) => !!c.kind], ["waiting", "Ждут активации", (c) => !c.kind || needsKey(c)]];
 $("search").oninput = renderClients;
 $("sort").onchange = renderClients;
 $("filters").onclick = (e) => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; renderClients(); } };
@@ -824,7 +941,7 @@ function renderClients() {
   $("clients").innerHTML = list.length ? list.map((c) =>
     '<tr class="click" data-open="' + c.code + '"><td class="code">' + c.code + '</td><td class="note" title="' + esc(c.note) + '">' + esc(c.note || "—") +
     "</td><td>" + statusBadge(c) + "</td><td>" + playlistCell(c) + "</td><td>" + geoCell(c) + "</td><td>" + (c.app ? "v" + esc(c.app) : "—") + '<span class="sub">' + esc(c.model || "") +
-    "</span></td><td>" + ago(c.created) + '</td><td><div class="actions"><button class="btn ghost sm" data-open="' + c.code + '">Подробнее</button>' +
+    "</span></td><td>" + ago(c.created) + '</td><td><div class="actions">' + (needsKey(c) && c.kind ? '<button class="btn sm" data-activate="' + c.code + '">Активировать</button>' : "") + '<button class="btn ghost sm" data-open="' + c.code + '">Подробнее</button>' +
     '<button class="btn danger sm" data-del="' + c.code + '">Удалить</button></div></td></tr>').join("")
     : '<tr><td colspan="8" class="empty">' + (clients.length ? "Ничего не найдено" : "Пока нет клиентов. Установите приложение на телевизор — появится код.") + "</td></tr>";
 }
@@ -868,9 +985,9 @@ async function openClient(code) {
           " · по последнему входу; через VPN покажется страна VPN</div>"
         : '<span class="muted">ещё неизвестно — появится, когда приложение выйдет на связь</span>') + "</dd>" +
       "<dt>Защита</dt><dd>" + (needsKey(c)
-        ? '<span class="badge wait">Просит новый ключ</span> <button class="btn sm" id="d-resetkey">Выдать новый ключ</button>' +
-          '<span class="sub">Устройство пришло без своего ключа ' + ago(c.keyfail) + " — обычно приложение переустановили. Если это ваш клиент — выдайте ключ.</span>"
-        : c.secured ? '<span class="badge on">Секретный ключ</span> <button class="btn ghost sm" id="d-resetkey">Выдать новый ключ</button>'
+        ? '<span class="badge wait">Ждёт активации</span> <button class="btn sm" id="d-resetkey">Активировать</button>' +
+          '<span class="sub">Приложение переустановили (' + ago(c.keyfail) + "). Если это ваш клиент — активируйте, каналы вернутся сами.</span>"
+        : c.secured ? '<span class="badge on">Секретный ключ</span> <button class="btn ghost sm" id="d-resetkey">Сбросить защиту</button>'
         : '<span class="badge wait">Без ключа</span><span class="sub">старая версия приложения — плейлист защищён слабее, обновите до 0.8.0</span>') + "</dd></dl>" +
       '<label for="d-note">Примечание</label><textarea id="d-note" maxlength="500" placeholder="Видно только вам">' + esc(c.note) + "</textarea>" +
       '<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="d-save-note">Сохранить примечание</button><span id="d-note-res"></span></div></div>' +
@@ -895,8 +1012,7 @@ async function openClient(code) {
   if ($("d-dl")) $("d-dl").onclick = downloadFile;
   if ($("d-move")) $("d-move").onclick = moveClient;
   if ($("d-resetkey")) $("d-resetkey").onclick = async () => {
-    if (!needsKey(c) && !confirm("Выдать новый ключ устройству " + c.code + "?\n\nНужно, если клиент переустановил приложение или очистил его данные. " +
-      "Старый ключ перестанет работать, устройство получит новый в течение минуты.")) return;
+    if (!needsKey(c) && !confirm("Сбросить защиту устройства " + c.code + "?\n\nОбычно это не нужно. Приложение получит новый секретный ключ само в течение 5 минут.")) return;
     try { await api("/api/admin/resetkey", { body: { code: c.code } }); openClient(c.code); } catch (e) { alert(e.message); }
   };
   if ($("d-save-epg")) $("d-save-epg").onclick = async () => {

@@ -3,10 +3,10 @@
     <string name="app_name">La mia TV</string>
     <string name="loading">Caricamento…</string>
     <string name="activate_title">Codice di questo dispositivo</string>
-    <string name="activate_hint">Aprite il pannello di amministrazione, inserite questo codice\ne caricate una playlist M3U / M3U8.\nI canali appariranno qui automaticamente.</string>
-    <string name="activate_waiting">In attesa della playlist…</string>
-    <string name="activate_downloading">Playlist ricevuta, caricamento…</string>
-    <string name="activate_downloading_pct">Playlist ricevuta, caricamento… %d%%</string>
+    <string name="activate_hint">Inviate questo codice all\'amministratore: i canali appariranno da soli appena vi avrà collegato.\n\nSe l\'amministratore vi ha dato una chiave, premete «Inserisci chiave».</string>
+    <string name="activate_waiting">In attesa di attivazione</string>
+    <string name="activate_downloading">Fatto! Caricamento dei canali…</string>
+    <string name="activate_downloading_pct">Fatto! Caricamento dei canali… %d%%</string>
     <string name="net_error">Nessuna connessione al server, nuovo tentativo… (%s)</string>
     <string name="playlist_error">Impossibile caricare la playlist: %s</string>
     <string name="playlist_empty">La playlist non contiene canali</string>
@@ -22,7 +22,7 @@
     <string name="cancel">Annulla</string>
     <string name="fav_added">Aggiunto ai preferiti</string>
     <string name="fav_removed">Rimosso dai preferiti</string>
-    <string name="key_needed">L\'app è stata reinstallata e serve una nuova chiave. Proprietario: pannello di amministrazione → cliente %1$s → emettere una nuova chiave. I canali appariranno da soli.</string>
+    <string name="key_needed">Per attivare i canali, chiedete all\'amministratore di attivare il vostro codice: scrivetegli o inviate una foto dello schermo. I canali appariranno da soli dopo l\'attivazione.\n\nSe l\'amministratore vi ha dato una chiave, premete «Inserisci chiave».</string>
     <string name="hint_tv">▲▼ scelta · ◀ gruppi, ancora ◀ menu · OK — nella finestra, ancora — schermo intero · tenere premuto OK — preferiti · cifre — numero del canale</string>
     <string name="play_error">Il canale «%s» non è disponibile ora</string>
     <string name="buffering">Caricamento del canale…</string>
@@ -214,7 +214,7 @@
     <string name="e_partial">il file non è stato scaricato per intero</string>
     <string name="e_download">impossibile scaricare</string>
     <string name="e_changed">la playlist è cambiata durante lo scaricamento, riprovate</string>
-    <string name="e_key">serve una nuova chiave del dispositivo</string>
+    <string name="e_key">il dispositivo non è attivato</string>
     <string name="d_clock_ok">Data e ora corrette</string>
     <string name="d_clock_bad">Data e ora errate: correggetele nelle impostazioni del dispositivo</string>
     <string name="d_inet_ok">Internet funziona</string>
@@ -226,4 +226,15 @@
     <string name="d_slow">I file grandi vengono scaricati a parti (il provider interrompe gli scaricamenti lunghi)</string>
     <string name="d_ch_ok">Il server del canale attuale è disponibile</string>
     <string name="d_ch_bad">Il server del canale attuale non è disponibile: dipende dal fornitore dei canali o dal provider</string>
+    <string name="activate_head">Collegate i canali</string>
+    <string name="key_toast">Chiedete all\'amministratore di attivare il vostro codice: %1$s</string>
+    <string name="key_btn">Inserisci chiave</string>
+    <string name="key_title">Inserite la chiave</string>
+    <string name="key_sub">6 cifre ricevute dall\'amministratore</string>
+    <string name="key_checking">Verifica della chiave…</string>
+    <string name="key_bad">La chiave è errata o non è più valida</string>
+    <string name="key_wait">Troppi tentativi: attendete 15 minuti</string>
+    <string name="key_later">Riprovate tra un minuto</string>
+    <string name="key_fail">Non riuscito: %s</string>
+    <string name="key_ok">Chiave accettata, caricamento dei canali</string>
 </resources>

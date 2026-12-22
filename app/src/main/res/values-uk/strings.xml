@@ -3,10 +3,10 @@
     <string name="app_name">Моє ТБ</string>
     <string name="loading">Завантаження…</string>
     <string name="activate_title">Код цього пристрою</string>
-    <string name="activate_hint">Відкрийте адмін-панель, введіть цей код\nі завантажте плейлист M3U / M3U8.\nКанали з’являться тут автоматично.</string>
-    <string name="activate_waiting">Очікую плейлист…</string>
-    <string name="activate_downloading">Плейлист отримано, завантажую…</string>
-    <string name="activate_downloading_pct">Плейлист отримано, завантажую… %d%%</string>
+    <string name="activate_hint">Надішліть цей код адміністратору — канали з’являться самі, щойно він вас підключить.\n\nЯкщо адміністратор дав вам ключ, натисніть «Ввести ключ».</string>
+    <string name="activate_waiting">Очікую активації</string>
+    <string name="activate_downloading">Готово! Завантажую канали…</string>
+    <string name="activate_downloading_pct">Готово! Завантажую канали… %d%%</string>
     <string name="net_error">Немає зв’язку із сервером, пробую знову… (%s)</string>
     <string name="playlist_error">Не вдалося завантажити плейлист: %s</string>
     <string name="playlist_empty">У плейлисті немає каналів</string>
@@ -22,7 +22,7 @@
     <string name="cancel">Скасувати</string>
     <string name="fav_added">Додано у вибране</string>
     <string name="fav_removed">Прибрано з вибраного</string>
-    <string name="key_needed">Застосунок перевстановили — потрібен новий ключ. Власник: адмін-панель → клієнт %1$s → видати новий ключ. Канали з’являться самі.</string>
+    <string name="key_needed">Щоб активувати канали, попросіть адміністратора активувати ваш код: напишіть йому або надішліть фото екрана. Канали з’являться самі після активації.\n\nЯкщо адміністратор дав вам ключ, натисніть «Ввести ключ».</string>
     <string name="hint_tv">▲▼ вибір · ◀ групи, ще раз ◀ меню · OK — у вікні, ще раз — на весь екран · утримуйте OK — у вибране · цифри — номер каналу</string>
     <string name="play_error">Канал «%s» зараз недоступний</string>
     <string name="buffering">Завантаження каналу…</string>
@@ -214,7 +214,7 @@
     <string name="e_partial">файл завантажився не повністю</string>
     <string name="e_download">не вдалося завантажити</string>
     <string name="e_changed">плейлист змінювався під час завантаження, спробуйте ще раз</string>
-    <string name="e_key">потрібен новий ключ пристрою</string>
+    <string name="e_key">пристрій не активовано</string>
     <string name="d_clock_ok">Дата й час правильні</string>
     <string name="d_clock_bad">Дата й час збиті — виправте в налаштуваннях пристрою</string>
     <string name="d_inet_ok">Інтернет працює</string>
@@ -226,4 +226,15 @@
     <string name="d_slow">Великі файли завантажуються частинами (провайдер обриває довгі завантаження)</string>
     <string name="d_ch_ok">Сервер поточного каналу доступний</string>
     <string name="d_ch_bad">Сервер поточного каналу недоступний — це на боці постачальника каналів або провайдера</string>
+    <string name="activate_head">Підключіть канали</string>
+    <string name="key_toast">Попросіть адміністратора активувати ваш код: %1$s</string>
+    <string name="key_btn">Ввести ключ</string>
+    <string name="key_title">Введіть ключ</string>
+    <string name="key_sub">6 цифр, які дав адміністратор</string>
+    <string name="key_checking">Перевіряю ключ…</string>
+    <string name="key_bad">Ключ не підійшов або вже не діє</string>
+    <string name="key_wait">Забагато спроб — зачекайте 15 хвилин</string>
+    <string name="key_later">Спробуйте ще раз за хвилину</string>
+    <string name="key_fail">Не вийшло: %s</string>
+    <string name="key_ok">Ключ прийнято, завантажую канали</string>
 </resources>

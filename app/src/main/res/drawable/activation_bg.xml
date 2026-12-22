@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Экран активации: тёмный фон с мягкими цветными отсветами -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle"><gradient android:angle="315" android:startColor="#121E45" android:endColor="#070A18" /></shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:centerX="0.82" android:centerY="0.42" android:gradientRadius="65%p" android:startColor="#4D3D7BFF" android:endColor="#003D7BFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:centerX="0.08" android:centerY="1.0" android:gradientRadius="60%p" android:startColor="#337A4DFF" android:endColor="#007A4DFF" />
+        </shape>
+    </item>
+</layer-list>

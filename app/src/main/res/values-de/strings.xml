@@ -3,10 +3,10 @@
     <string name="app_name">Mein TV</string>
     <string name="loading">Wird geladen…</string>
     <string name="activate_title">Code dieses Geräts</string>
-    <string name="activate_hint">Öffnen Sie das Admin-Panel, geben Sie diesen Code ein\nund laden Sie eine M3U-/M3U8-Playlist hoch.\nDie Sender erscheinen hier automatisch.</string>
-    <string name="activate_waiting">Warte auf die Playlist…</string>
-    <string name="activate_downloading">Playlist empfangen, wird geladen…</string>
-    <string name="activate_downloading_pct">Playlist empfangen, wird geladen… %d%%</string>
+    <string name="activate_hint">Senden Sie diesen Code an den Administrator – die Sender erscheinen von selbst, sobald er Sie verbindet.\n\nHaben Sie vom Administrator einen Schlüssel erhalten? Drücken Sie „Schlüssel eingeben“.</string>
+    <string name="activate_waiting">Warte auf Aktivierung</string>
+    <string name="activate_downloading">Fertig! Sender werden geladen…</string>
+    <string name="activate_downloading_pct">Fertig! Sender werden geladen… %d%%</string>
     <string name="net_error">Keine Verbindung zum Server, neuer Versuch… (%s)</string>
     <string name="playlist_error">Playlist konnte nicht geladen werden: %s</string>
     <string name="playlist_empty">Die Playlist enthält keine Sender</string>
@@ -22,7 +22,7 @@
     <string name="cancel">Abbrechen</string>
     <string name="fav_added">Zu Favoriten hinzugefügt</string>
     <string name="fav_removed">Aus Favoriten entfernt</string>
-    <string name="key_needed">Die App wurde neu installiert und braucht einen neuen Schlüssel. Besitzer: Admin-Panel → Kunde %1$s → neuen Schlüssel ausgeben. Die Sender erscheinen von selbst.</string>
+    <string name="key_needed">Bitten Sie den Administrator, Ihren Code zu aktivieren: Schreiben Sie ihm oder senden Sie ein Foto des Bildschirms. Danach erscheinen die Sender von selbst.\n\nHaben Sie einen Schlüssel erhalten? Drücken Sie „Schlüssel eingeben“.</string>
     <string name="hint_tv">▲▼ wählen · ◀ Gruppen, nochmals ◀ Menü · OK — im Fenster, nochmals — Vollbild · OK halten — Favoriten · Ziffern — Sendernummer</string>
     <string name="play_error">Sender „%s“ ist gerade nicht verfügbar</string>
     <string name="buffering">Sender wird geladen…</string>
@@ -214,7 +214,7 @@
     <string name="e_partial">die Datei wurde nicht vollständig geladen</string>
     <string name="e_download">Download fehlgeschlagen</string>
     <string name="e_changed">die Playlist hat sich beim Laden geändert, bitte nochmals versuchen</string>
-    <string name="e_key">ein neuer Geräteschlüssel wird benötigt</string>
+    <string name="e_key">das Gerät ist nicht aktiviert</string>
     <string name="d_clock_ok">Datum und Uhrzeit stimmen</string>
     <string name="d_clock_bad">Datum und Uhrzeit sind falsch — bitte in den Geräteeinstellungen korrigieren</string>
     <string name="d_inet_ok">Internet funktioniert</string>
@@ -226,4 +226,15 @@
     <string name="d_slow">Große Dateien werden in Teilen geladen (der Anbieter bricht lange Downloads ab)</string>
     <string name="d_ch_ok">Der Server des aktuellen Senders ist erreichbar</string>
     <string name="d_ch_bad">Der Server des aktuellen Senders ist nicht erreichbar — das liegt am Senderanbieter oder Internetanbieter</string>
+    <string name="activate_head">Sender verbinden</string>
+    <string name="key_toast">Bitten Sie den Administrator, Ihren Code zu aktivieren: %1$s</string>
+    <string name="key_btn">Schlüssel eingeben</string>
+    <string name="key_title">Schlüssel eingeben</string>
+    <string name="key_sub">6 Ziffern vom Administrator</string>
+    <string name="key_checking">Schlüssel wird geprüft…</string>
+    <string name="key_bad">Der Schlüssel ist falsch oder nicht mehr gültig</string>
+    <string name="key_wait">Zu viele Versuche – bitte 15 Minuten warten</string>
+    <string name="key_later">Bitte in einer Minute erneut versuchen</string>
+    <string name="key_fail">Es hat nicht geklappt: %s</string>
+    <string name="key_ok">Schlüssel akzeptiert, Sender werden geladen</string>
 </resources>

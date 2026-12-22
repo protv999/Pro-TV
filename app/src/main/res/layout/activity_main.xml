@@ -5,72 +5,154 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_main">
 
-    <!-- ===== Экран активации: 6-значный код ===== -->
-    <LinearLayout
+    <!-- ===== Экран активации: код устройства и кнопка «Ввести ключ» ===== -->
+    <ScrollView
         android:id="@+id/activation"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="32dp"
+        android:background="@drawable/activation_bg"
+        android:fillViewport="true"
+        android:focusable="false"
+        android:scrollbars="none"
         android:visibility="gone">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- на телевизоре — две колонки, на телефоне — одна под другой (см. MainActivity) -->
+        <LinearLayout
+            android:id="@+id/act_row"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/app_name"
-            android:textColor="@color/text"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/activate_title"
-            android:textColor="@color/muted"
-            android:textSize="18sp" />
-
-        <TextView
-            android:id="@+id/code"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/code_bg"
-            android:fontFamily="monospace"
-            android:letterSpacing="0.25"
-            android:maxLines="1"
-            android:paddingHorizontal="36dp"
-            android:paddingVertical="16dp"
-            android:text="······"
-            android:textColor="@color/text"
-            android:textSize="64sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
             android:gravity="center"
-            android:text="@string/activate_hint"
-            android:textColor="@color/muted"
-            android:textSize="16sp" />
+            android:orientation="horizontal"
+            android:paddingHorizontal="56dp"
+            android:paddingVertical="28dp">
 
-        <TextView
-            android:id="@+id/activation_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:textColor="@color/accent2"
-            android:textSize="15sp" />
+            <LinearLayout
+                android:id="@+id/act_left"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-        <Button
-            android:id="@+id/btn_net"
-            style="@style/DialogButton"
-            android:layout_marginTop="20dp"
-            android:text="@string/m_net" />
-    </LinearLayout>
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_launcher" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:text="@string/app_name"
+                        android:textColor="@color/text"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="22dp"
+                    android:text="@string/activate_head"
+                    android:textColor="@color/text"
+                    android:textSize="34sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/act_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:lineSpacingExtra="4dp"
+                    android:text="@string/activate_hint"
+                    android:textColor="#B4BDD6"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/act_card"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="44dp"
+                android:background="@drawable/activation_card"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingHorizontal="28dp"
+                android:paddingVertical="26dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/activate_title"
+                    android:textColor="#B4BDD6"
+                    android:textSize="15sp" />
+
+                <LinearLayout
+                    android:id="@+id/code_cells"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="horizontal">
+
+                    <TextView style="@style/CodeCell" />
+                    <TextView style="@style/CodeCell" />
+                    <TextView style="@style/CodeCell" />
+                    <TextView style="@style/CodeCell" />
+                    <TextView style="@style/CodeCell" />
+                    <TextView style="@style/CodeCell" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:id="@+id/act_dot"
+                        android:layout_width="9dp"
+                        android:layout_height="9dp"
+                        android:layout_marginEnd="10dp"
+                        android:background="@drawable/dot"
+                        android:backgroundTint="@color/accent2" />
+
+                    <TextView
+                        android:id="@+id/activation_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxWidth="300dp"
+                        android:text="@string/activate_waiting"
+                        android:textColor="@color/text"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btn_key"
+                    style="@style/DialogButton"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="22dp"
+                    android:background="@drawable/btn_primary"
+                    android:text="@string/key_btn"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btn_net"
+                    style="@style/DialogButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/m_net"
+                    android:textSize="15sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
 
     <!-- ===== Основной экран ===== -->
     <LinearLayout

@@ -46,7 +46,7 @@ class MainActivity : Activity() {
     private lateinit var activation: View
     private lateinit var tv: View
     private lateinit var loading: View
-    private lateinit var codeView: TextView
+    private lateinit var codeCells: android.view.ViewGroup
     private lateinit var activationStatus: TextView
     private lateinit var chip: EpgChip
     private lateinit var headGroup: TextView
@@ -111,13 +111,21 @@ class MainActivity : Activity() {
         activation = findViewById(R.id.activation)
         tv = findViewById(R.id.tv)
         loading = findViewById(R.id.loading)
-        codeView = findViewById(R.id.code)
-        if (resources.configuration.screenWidthDp < 600) {
-            // Узкий экран телефона: код в одну строку, помельче
-            codeView.textSize = 40f
-            codeView.letterSpacing = 0.15f
-            val p = (20 * resources.displayMetrics.density).toInt()
-            codeView.setPadding(p, codeView.paddingTop, p, codeView.paddingBottom)
+        codeCells = findViewById(R.id.code_cells)
+        if (resources.configuration.screenWidthDp < 720) {
+            // телефон вертикально: текст, под ним карточка с кодом
+            val row = findViewById<android.widget.LinearLayout>(R.id.act_row)
+            row.orientation = android.widget.LinearLayout.VERTICAL
+            row.setPadding(dp(22).toInt(), dp(28).toInt(), dp(22).toInt(), dp(28).toInt())
+            findViewById<View>(R.id.act_left).layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            findViewById<View>(R.id.act_card).let {
+                it.layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(28).toInt() }
+                it.setPadding(dp(14).toInt(), it.paddingTop, dp(14).toInt(), it.paddingBottom)
+            }
+            val w = ((resources.configuration.screenWidthDp - 44 - 28) / 6f - 6).coerceAtMost(50f)
+            for (i in 0 until codeCells.childCount) codeCells.getChildAt(i).let { c ->
+                c.layoutParams = (c.layoutParams as ViewGroup.MarginLayoutParams).apply { width = dp(w.toInt()).toInt(); marginStart = dp(3).toInt(); marginEnd = dp(3).toInt() }
+            }
         }
         activationStatus = findViewById(R.id.activation_status)
         chip = findViewById(R.id.epg_chip)
@@ -158,6 +166,7 @@ class MainActivity : Activity() {
 
         setupLists()
         setupSettingsNav()
+        findViewById<View>(R.id.btn_key).setOnClickListener { enterKey() }
         findViewById<View>(R.id.btn_net).setOnClickListener { Dialogs.network(this, null) }
         findViewById<View>(R.id.btn_reload).setOnClickListener { forceReload() }
         setupSettingRows()
@@ -437,6 +446,49 @@ class MainActivity : Activity() {
         }
     }
 
+    /** «Ввести ключ»: принят — сразу загружаем каналы. */
+    private fun enterKey() {
+        val ctx = applicationContext
+        Dialogs.key(this) { key, done ->
+            Thread {
+                val error = runCatching { Server.redeem(ctx, key) }.getOrElse { Lang.str(R.string.key_fail, it.message ?: it.javaClass.simpleName) }
+                main.post {
+                    done(error)
+                    if (error == null) { showStatus(getString(R.string.key_ok), good = true); if (checking) checkAgain = true else checkServer() }
+                }
+            }.start()
+        }
+    }
+
+    /** Код устройства — по цифре в ячейке; новый код появляется волной. */
+    private fun showCode(code: String) {
+        for (i in 0 until codeCells.childCount) {
+            val c = codeCells.getChildAt(i) as TextView
+            val t = code.getOrNull(i)?.toString() ?: "·"
+            if (c.text.toString() == t) continue
+            c.text = t
+            c.alpha = 0f; c.translationY = dp(10)
+            c.animate().alpha(1f).translationY(0f).setStartDelay(50L * i).setDuration(320)
+                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+        }
+    }
+
+    /** Строка под кодом; точка: оранжевая — ждём, зелёная — подключаемся. */
+    private fun showStatus(text: CharSequence, good: Boolean = false) {
+        activationStatus.text = text
+        findViewById<View>(R.id.act_dot).backgroundTintList =
+            android.content.res.ColorStateList.valueOf(if (good) 0xFF3DDC84.toInt() else 0xFFFF9F2E.toInt())
+    }
+
+    private var dotPulse: android.animation.ObjectAnimator? = null
+    private fun pulse(on: Boolean) {
+        dotPulse?.cancel(); dotPulse = null
+        if (on) dotPulse = android.animation.ObjectAnimator.ofFloat(findViewById(R.id.act_dot), "alpha", 1f, 0.25f).apply {
+            duration = 900; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE; start()
+        }
+    }
+
+    private var checkAgain = false
     private fun checkServer(force: Boolean = false) {
         if (checking) return
         checking = true
@@ -450,9 +502,9 @@ class MainActivity : Activity() {
                 if (st.ready) {
                     val sp = ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE)
                     if (force || sp.getLong("updated", -1) != st.updated || !Playlist.file(ctx).exists()) {
-                        main.post { if (activation.visibility == View.VISIBLE) activationStatus.setText(R.string.activate_downloading) }
+                        main.post { if (activation.visibility == View.VISIBLE) showStatus(getString(R.string.activate_downloading), good = true) }
                         Server.download(ctx, st.url, Playlist.file(ctx)) { pct ->
-                            main.post { if (activation.visibility == View.VISIBLE) activationStatus.text = getString(R.string.activate_downloading_pct, pct) }
+                            main.post { if (activation.visibility == View.VISIBLE) showStatus(getString(R.string.activate_downloading_pct, pct), good = true) }
                         }
                         Server.saveHidden(ctx, st.hidden)
                         sp.edit().putLong("updated", st.updated).apply()
@@ -463,17 +515,19 @@ class MainActivity : Activity() {
             }
             main.post {
                 checking = false
+                if (checkAgain) { checkAgain = false; checkServer(); return@post } // пока проверяли, ввели ключ — ответ устарел
                 result.onSuccess { (st, changed) -> onState(st, changed, force) }
                 result.onFailure { e ->
                     if (e is Server.KeyNeeded && (activation.visibility == View.VISIBLE || loading.visibility == View.VISIBLE || Playlist.channels.isEmpty())) {
                         showActivation()
-                        if (e.code.isNotEmpty()) codeView.text = e.code
-                        activationStatus.text = getString(R.string.key_needed, e.code)
+                        if (e.code.isNotEmpty()) showCode(e.code)
+                        findViewById<TextView>(R.id.act_hint).setText(R.string.key_needed)
+                        showStatus(getString(R.string.activate_waiting))
                     } else if (e is Server.KeyNeeded) {
-                        if (force) toast(getString(R.string.key_needed, e.code))
+                        if (force) toast(getString(R.string.key_toast, e.code))
                     } else if (activation.visibility == View.VISIBLE || loading.visibility == View.VISIBLE) {
                         showActivation()
-                        activationStatus.text = getString(R.string.net_error, e.message ?: e.javaClass.simpleName)
+                        showStatus(getString(R.string.net_error, e.message ?: e.javaClass.simpleName))
                     } else if (force) {
                         toast(getString(R.string.playlist_error, e.message ?: ""))
                     }
@@ -487,14 +541,15 @@ class MainActivity : Activity() {
         if (st.ready) {
             getSharedPreferences("pro_tv", Context.MODE_PRIVATE).edit().putString("epg_own", st.epg).apply()
         }
-        codeView.text = st.code
+        showCode(st.code)
         findViewById<TextView>(R.id.set_code).text = st.code
         findViewById<TextView>(R.id.set_device).text = android.os.Build.MODEL ?: "—"
         if (!st.ready) {
             // владелец отключил плейлист в админ-панели
             if (Playlist.channels.isNotEmpty()) Playlist.clear(this)
             showActivation()
-            activationStatus.setText(R.string.activate_waiting)
+            findViewById<TextView>(R.id.act_hint).setText(R.string.activate_hint)
+            showStatus(getString(R.string.activate_waiting))
             return
         }
         if (changed) {
@@ -503,7 +558,7 @@ class MainActivity : Activity() {
                 if (force) { Epg.ensure(this, st.epg, force = true); toast(getString(R.string.reloaded)) }
             } else {
                 showActivation()
-                activationStatus.setText(R.string.playlist_empty)
+                showStatus(getString(R.string.playlist_empty))
             }
         } else if (Playlist.channels.isNotEmpty()) {
             Epg.ensure(this, st.epg, force = force)
@@ -524,14 +579,18 @@ class MainActivity : Activity() {
         previewChannel = null
         loading.visibility = View.GONE
         tv.visibility = View.GONE
-        activation.visibility = View.VISIBLE
-        findViewById<View>(R.id.btn_net).requestFocus()
-        Server.savedCode(this)?.let { codeView.text = it }
+        if (activation.visibility != View.VISIBLE) {
+            activation.visibility = View.VISIBLE
+            pulse(true)
+            findViewById<View>(R.id.btn_key).requestFocus() // только при появлении: экран обновляется каждые 10 секунд
+        }
+        Server.savedCode(this)?.let { showCode(it) }
     }
 
     private fun showTv(autostart: Boolean = false) {
         loading.visibility = View.GONE
         activation.visibility = View.GONE
+        pulse(false)
         tv.visibility = View.VISIBLE
         favs = Playlist.favorites(this)
         lockSeen = Pin.unlocked

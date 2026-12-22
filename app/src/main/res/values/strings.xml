@@ -4,10 +4,10 @@
     <string name="loading">Загрузка…</string>
 
     <string name="activate_title">Код этого устройства</string>
-    <string name="activate_hint">Откройте админ-панель, введите этот код\nи загрузите плейлист M3U / M3U8.\nКаналы появятся здесь автоматически.</string>
-    <string name="activate_waiting">Ожидаю плейлист…</string>
-    <string name="activate_downloading">Плейлист получен, загружаю…</string>
-    <string name="activate_downloading_pct">Плейлист получен, загружаю… %d%%</string>
+    <string name="activate_hint">Отправьте этот код администратору — каналы появятся сами, как только он вас подключит.\n\nЕсли администратор дал вам ключ, нажмите «Ввести ключ».</string>
+    <string name="activate_waiting">Ожидаю активации</string>
+    <string name="activate_downloading">Готово! Загружаю каналы…</string>
+    <string name="activate_downloading_pct">Готово! Загружаю каналы… %d%%</string>
     <string name="net_error">Нет связи с сервером, пробую снова… (%s)</string>
     <string name="playlist_error">Не удалось загрузить плейлист: %s</string>
     <string name="playlist_empty">В плейлисте нет каналов</string>
@@ -26,7 +26,7 @@
     <string name="fav_added">Добавлено в избранное</string>
     <string name="fav_removed">Убрано из избранного</string>
 
-    <string name="key_needed">Приложение переустановили — нужен новый ключ. Владелец: админ-панель → клиент %1$s → «Выдать новый ключ». Каналы появятся сами.</string>
+    <string name="key_needed">Для активации каналов попросите администратора активировать ваш код: напишите ему или отправьте фото экрана. Каналы появятся сами после активации.\n\nЕсли администратор дал вам ключ, нажмите «Ввести ключ».</string>
     <string name="hint_tv">▲▼ выбор · ◀ группы, ещё раз ◀ меню · OK — в окне, ещё раз — на весь экран · удерживайте OK — в избранное · цифры — номер канала</string>
     <string name="play_error">Канал «%s» сейчас недоступен</string>
     <string name="buffering">Загрузка канала…</string>
@@ -226,7 +226,7 @@
     <string name="e_partial">файл скачался не полностью</string>
     <string name="e_download">не удалось скачать</string>
     <string name="e_changed">плейлист менялся во время скачивания, попробуйте ещё раз</string>
-    <string name="e_key">нужен новый ключ устройства</string>
+    <string name="e_key">устройство не активировано</string>
     <string name="d_clock_ok">Дата и время верные</string>
     <string name="d_clock_bad">Дата и время сбиты — исправьте в настройках устройства</string>
     <string name="d_inet_ok">Интернет работает</string>
@@ -238,4 +238,17 @@
     <string name="d_slow">Большие файлы скачиваются частями (провайдер обрывает длинные загрузки)</string>
     <string name="d_ch_ok">Сервер текущего канала доступен</string>
     <string name="d_ch_bad">Сервер текущего канала недоступен — это сторона поставщика каналов или провайдера</string>
+
+    <!-- настройки с пояснениями, языки, уведомление о телепрограмме, сообщения о связи -->
+    <string name="activate_head">Подключите каналы</string>
+    <string name="key_toast">Попросите администратора активировать ваш код: %1$s</string>
+    <string name="key_btn">Ввести ключ</string>
+    <string name="key_title">Введите ключ</string>
+    <string name="key_sub">6 цифр, которые дал администратор</string>
+    <string name="key_checking">Проверяю ключ…</string>
+    <string name="key_bad">Ключ не подошёл или уже не действует</string>
+    <string name="key_wait">Слишком много попыток — подождите 15 минут</string>
+    <string name="key_later">Попробуйте ещё раз через минуту</string>
+    <string name="key_fail">Не получилось: %s</string>
+    <string name="key_ok">Ключ принят, загружаю каналы</string>
 </resources>

@@ -13,6 +13,7 @@
     android:paddingBottom="20dp">
 
     <ImageView
+        android:id="@+id/pin_icon"
         android:layout_width="46dp"
         android:layout_height="46dp"
         android:background="@drawable/pin_icon_bg"
@@ -51,6 +52,8 @@
         <TextView android:id="@+id/pin_c1" style="@style/PinCell" />
         <TextView android:id="@+id/pin_c2" style="@style/PinCell" />
         <TextView android:id="@+id/pin_c3" style="@style/PinCell" />
+        <TextView android:id="@+id/pin_c4" style="@style/PinCell" android:visibility="gone" />
+        <TextView android:id="@+id/pin_c5" style="@style/PinCell" android:visibility="gone" />
     </LinearLayout>
 
     <TextView

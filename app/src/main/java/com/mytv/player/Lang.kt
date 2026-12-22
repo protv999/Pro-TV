@@ -21,7 +21,7 @@ import java.util.Locale
 @SuppressLint("StaticFieldLeak") // храним только контекст приложения
 object Lang {
     val all = listOf(
-        "ru" to "Русский", "en" to "English", "uk" to "Українська", "es" to "Español", "pt" to "Português",
+        "ru" to "Русский", "en" to "English", "uk" to "Українська", "ro" to "Română", "es" to "Español",
         "de" to "Deutsch", "fr" to "Français", "it" to "Italiano", "pl" to "Polski", "tr" to "Türkçe",
     )
 
@@ -34,7 +34,8 @@ object Lang {
 
     /** Выбранный язык или null — ещё не спрашивали. Кто пользовался приложением до появления языков, остаётся на русском. */
     fun chosen(ctx: Context): String? =
-        sp(ctx).getString("lang", null)?.takeIf { l -> all.any { it.first == l } } ?: if (sp(ctx).contains("device_id")) "ru" else null
+        sp(ctx).getString("lang", null)?.let { l -> if (all.any { it.first == l }) l else "en" } // язык убрали из списка (португальский)
+            ?: if (sp(ctx).contains("device_id")) "ru" else null
 
     /** Язык приставки, если он у нас есть, иначе английский. */
     fun system(): String {

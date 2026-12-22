@@ -131,7 +131,30 @@ object Server {
         return st
     }
 
-    /** Сервер не принял ключ устройства (обычно после переустановки) — нужен новый от владельца. */
+    /**
+     * Ввести ключ подключения (6 цифр от владельца). null — принят, плейлист уже закреплён за устройством;
+     * иначе — текст, почему не вышло.
+     */
+    fun redeem(ctx: Context, key: String): String? {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        token = token ?: sp.getString("token", null)
+        fun send() = http(ctx, "/api/redeem", JSONObject().put("id", deviceId(ctx)).put("key", key).toString())
+        var (status, body) = send()
+        if (status == 404) { state(ctx); send().let { status = it.first; body = it.second } } // сервер ещё не знает устройство
+        val j = runCatching { JSONObject(body) }.getOrNull()
+        if (status == 200 && j != null) {
+            j.optString("token").takeIf { it.isNotEmpty() }?.let { saveToken(ctx, it) }
+            return null
+        }
+        return when (j?.optString("reason")) {
+            "bad" -> Lang.str(R.string.key_bad)
+            "wait" -> Lang.str(R.string.key_wait)
+            "later" -> Lang.str(R.string.key_later)
+            else -> Lang.str(R.string.key_fail, Lang.str(R.string.e_status, status))
+        }
+    }
+
+    /** Сервер не принял ключ устройства (обычно после переустановки) — нужна активация владельцем. */
     class KeyNeeded(val code: String) : Exception(Lang.str(R.string.e_key))
 
     /** Секретный ключ устройства: выдаётся сервером один раз, без него сервер не отдаёт плейлист. */

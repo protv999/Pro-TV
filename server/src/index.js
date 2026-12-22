@@ -7,6 +7,7 @@
 //   GET  /api/m3u?id=                -> плейлист. Ссылку на плейлист поставщика приложение НЕ получает:
 //                                       сервер сам скачивает его и отдаёт только устройству с верным ключом
 //   POST /api/views  {id, now, views:[[канал, начало, секунд], ...]}  — история просмотров
+//   POST /api/redeem {id, key}      -> {ok, token?} — ввести ключ подключения (6 цифр от владельца)
 //   GET  /api/apk?id=                -> файл обновления приложения (если владелец выпустил новую версию)
 //   ...&part=N&ver=  у /api/m3u и /api/apk -> то же по кусочкам по 8 КБ (для сетей, где Cloudflare «душат»)
 //
@@ -21,6 +22,10 @@
 //   POST /api/admin/upload?code=      файл плейлиста (тело запроса — сам файл)
 //   POST /api/admin/assign            {code, note, kind:'url'|'file', url, fileName, channels, groups, epg, epgAuto, archive}
 //   POST /api/admin/note|epg|hidden|summary|clear|delete|move
+//   GET  /api/admin/keys              ключи подключения
+//   POST /api/admin/key-upload        файл плейлиста для нового ключа (тело запроса — файл) -> {fid}
+//   POST /api/admin/key-create        {note, kind, url, fid, fileName, channels, groups, epg, epgAuto, archive, minutes, uses}
+//   POST /api/admin/key-delete {key}  удалить ключ (кто уже подключился — остаётся)
 //   GET  /api/admin/m3u?code=         скачать файл плейлиста клиента
 //   GET  /api/admin/fetch?url=        загрузить плейлист по ссылке (чтобы панель посчитала каналы)
 //   GET  /api/admin/status            статус сервиса
@@ -60,6 +65,7 @@ export default {
       if (p === "/api/state" && req.method === "GET") return await state(req, url, env);
       if (p === "/api/m3u" && req.method === "GET") return await m3u(req, url, env);
       if (p === "/api/views" && req.method === "POST") return await views(req, env);
+      if (p === "/api/redeem" && req.method === "POST") return await redeem(req, env);
       if (p === "/api/apk" && req.method === "GET") return await apk(req, url, env);
       if (p.startsWith("/api/admin/")) {
         const denied = await checkAdmin(req, env);
@@ -96,7 +102,7 @@ async function register(req, env) {
     if (body.tk) token = newToken();
     const hash = token ? await sha256(token) : "";
     for (let i = 0; i < 20 && !dev; i++) {
-      const code = String((crypto.getRandomValues(new Uint32Array(1))[0] % 900000) + 100000);
+      const code = randomCode();
       const r = await env.SQL.prepare("INSERT OR IGNORE INTO devices (id, code, created, seen, token) VALUES (?, ?, ?, ?, ?)")
         .bind(id, code, now, now, hash).run();
       if (r.meta.changes) dev = { code };
@@ -125,7 +131,7 @@ async function device(req, env, id, canTakeKey = false) {
       // и отдаём код устройства, чтобы его показать на экране.
       const now = Date.now();
       if (now - (dev.keyfail || 0) > 600000) await env.SQL.prepare("UPDATE devices SET keyfail = ? WHERE id = ?").bind(now, dev.id).run();
-      return [null, json({ error: "Нужен новый ключ устройства. Владелец: админ-панель → клиент " + dev.code + " → «Выдать новый ключ».", needKey: true, code: dev.code }, 403)];
+      return [null, json({ error: "Попросите администратора активировать ваш код " + dev.code + ".", needKey: true, code: dev.code }, 403)];
     }
   } else if (!given && !canTakeKey && (await strictMode(env))) {
     // Строгий режим не пускает только старые версии. Новая версия (tk=1) без ключа —
@@ -176,6 +182,66 @@ async function state(req, url, env) {
   if (upd && vc && vc < upd.code) out.update = { code: upd.code, name: upd.name, size: upd.size, force: !!upd.force, note: upd.note || "" };
   if (token) out.token = token;
   return json(out);
+}
+
+// ---- Ключ подключения ----
+// Владелец создаёт ключ из 6 цифр, в котором уже есть плейлист; клиент вводит его в приложении.
+// Цифр мало, поэтому подбор ограничен: 5 ошибок с устройства и 10 с адреса за 15 минут, 200 в час со всего мира.
+// Почему ключ не подошёл (нет такого, истёк, использован), не уточняем — чтобы не помогать подбору.
+const KEY_RETRY = 10 * MIN; // ответ мог потеряться по дороге: то же устройство может повторить ввод, не тратя использование
+
+async function redeem(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const id = String(b.id || ""), key = cleanCode(b.key);
+  if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
+  const dev = await getDevice(env, id);
+  if (!dev) return json({ error: "unknown device" }, 404);
+  const now = Date.now(), addr = ip(req);
+  const wait = () => json({ error: "Слишком много попыток. Подождите 15 минут.", reason: "wait" }, 429);
+  const bad = () => json({ error: "Ключ не подходит", reason: "bad" }, 400);
+  if (!CODE_RE.test(key)) return bad();
+  if (!(await allowed(env.REG_LIMITER, "key:" + addr))) return wait();
+  // попытку записываем заранее и одной командой с проверкой: параллельные запросы не обойдут ограничение
+  const tr = await env.SQL.prepare(`INSERT INTO key_tries (ts, ip, device) SELECT ?1, ?2, ?3
+      WHERE (SELECT count(*) FROM key_tries WHERE ts > ?4 AND device = ?3) < 5
+        AND (SELECT count(*) FROM key_tries WHERE ts > ?4 AND ip = ?2) < 10
+        AND (SELECT count(*) FROM key_tries WHERE ts > ?5) < 200`)
+    .bind(now, addr, id, now - 15 * MIN, now - 60 * MIN).run();
+  if (!tr.meta.changes) return wait();
+
+  const k = await env.SQL.prepare("SELECT * FROM access_keys WHERE key = ? AND expires > ?").bind(key, now).first();
+  if (!k) return bad();
+  const repeat = parse(k.used_by, []).some((u) => u.id === id && now - u.ts < KEY_RETRY);
+  let file = null;
+  if (k.kind === "file") {
+    file = await env.DB.get("k3u:" + k.fid, "arrayBuffer");
+    if (!file) return json({ error: "Плейлист ключа ещё загружается, попробуйте через минуту", reason: "later" }, 503);
+  }
+  if (!repeat) {
+    const r = await env.SQL.prepare(`UPDATE access_keys SET uses = uses + 1, used_by = json_insert(used_by, '$[#]', json(?))
+        WHERE key = ? AND expires > ? AND (max_uses = 0 OR uses < max_uses)`)
+      .bind(JSON.stringify({ id, code: dev.code, ts: now }), key, now).run();
+    if (!r.meta.changes) return bad();
+  }
+  try {
+    if (file) await env.DB.put("m3u:" + id, file); else await env.DB.delete("m3u:" + id);
+    // у переустановленного приложения свой секретный ключ стёрся — верный ключ подключения заменяет активацию
+    const given = req.headers.get("x-device-token") || "";
+    const known = dev.token && given && (await sameText(await sha256(given), dev.token));
+    const token = known ? "" : newToken();
+    await env.SQL.batch([
+      env.SQL.prepare(`UPDATE devices SET note = ?, kind = ?, url = ?, file_name = ?, channels = ?, group_list = ?, hidden = '[]',
+          epg = ?, epg_auto = ?, archive = ?, assigned = ?, updated = ?, seen = ?, keyfail = 0, token = ? WHERE id = ?`)
+        .bind(k.note || dev.note, k.kind, k.url, k.file_name, k.channels, k.group_list, k.epg, k.epg_auto, k.archive, now, now, now,
+          known ? dev.token : await sha256(token), id),
+      env.SQL.prepare("DELETE FROM key_tries WHERE device = ?").bind(id),
+    ]);
+    return json(token ? { ok: true, code: dev.code, token } : { ok: true, code: dev.code });
+  } catch (e) {
+    // не вышло подключить — использование не тратим
+    if (!repeat) await env.SQL.prepare("UPDATE access_keys SET uses = uses - 1 WHERE key = ? AND uses > 0").bind(key).run().catch(() => {});
+    throw e;
+  }
 }
 
 // ---- Выдача по частям ----
@@ -466,9 +532,59 @@ const ADMIN = {
     if (epg && !/^https?:\/\//i.test(epg)) return json({ error: "Ссылка на EPG должна начинаться с http:// или https://" }, 400);
     const now = Date.now();
     await env.SQL.prepare(`UPDATE devices SET note = ?, kind = ?, url = ?, file_name = ?, channels = ?, group_list = ?,
-        hidden = '[]', epg = ?, epg_auto = ?, archive = ?, assigned = ?, updated = ? WHERE id = ?`)
+        hidden = '[]', epg = ?, epg_auto = ?, archive = ?, assigned = ?, updated = ?,
+        token = CASE WHEN keyfail > 0 THEN '' ELSE token END, keyfail = 0 WHERE id = ?`)
       .bind(String(b.note ?? dev.note).slice(0, 500), kind, kind === "url" ? link : "", kind === "file" ? String(b.fileName || "").slice(0, 200) : "",
         num(b.channels), groupsJson(b.groups), epg.slice(0, 1000), String(b.epgAuto || "").slice(0, 1000), num(b.archive), now, now, dev.id).run();
+    return json({ ok: true });
+  },
+
+  // ---------- ключи подключения ----------
+  async "GET keys"(req, env) {
+    const r = await env.SQL.prepare(`SELECT key, note, kind, url, file_name AS fileName, channels, json_array_length(group_list) AS groups,
+        epg, created, expires, max_uses AS maxUses, uses, used_by AS usedBy FROM access_keys ORDER BY created DESC LIMIT 100`).all();
+    return json({ now: Date.now(), keys: r.results.map((k) => ({ ...k, usedBy: parse(k.usedBy, []).map((u) => ({ code: u.code, ts: u.ts })) })) });
+  },
+
+  async "POST key-upload"(req, env) {
+    const data = await req.arrayBuffer();
+    if (!data.byteLength) return json({ error: "Файл пустой" }, 400);
+    if (data.byteLength > MAX_M3U) return json({ error: "Файл слишком большой (больше 20 МБ)" }, 400);
+    const fid = newToken().slice(0, 32);
+    await env.DB.put("k3u:" + fid, data, { expirationTtl: 8 * DAY / 1000 }); // дольше любого ключа
+    return json({ ok: true, fid });
+  },
+
+  async "POST key-create"(req, env) {
+    const b = await req.json().catch(() => ({}));
+    const kind = b.kind === "file" ? "file" : "url";
+    const link = String(b.url || "").trim(), epg = String(b.epg || "").trim(), fid = String(b.fid || "");
+    if (kind === "url" && !/^https?:\/\//i.test(link)) return json({ error: "Ссылка должна начинаться с http:// или https://" }, 400);
+    if (kind === "file" && !ID_RE.test(fid)) return json({ error: "Файл не загрузился, попробуйте ещё раз" }, 400);
+    if (epg && !/^https?:\/\//i.test(epg)) return json({ error: "Ссылка на EPG должна начинаться с http:// или https://" }, 400);
+    const minutes = Math.floor(Number(b.minutes)), uses = Math.floor(Number(b.uses));
+    if (!(minutes >= 1 && minutes <= 7 * 24 * 60)) return json({ error: "Срок ключа — от 1 минуты до 7 дней" }, 400);
+    if (!(uses >= 0 && uses <= 100)) return json({ error: "Использований — от 1 до 100 или без ограничения" }, 400);
+    const now = Date.now(), expires = now + minutes * MIN;
+    for (let i = 0; i < 20; i++) {
+      const key = randomCode();
+      // не совпадает ни с другим ключом, ни с кодом устройства — чтобы их нельзя было перепутать
+      const r = await env.SQL.prepare(`INSERT OR IGNORE INTO access_keys
+          (key, note, kind, url, fid, file_name, channels, group_list, epg, epg_auto, archive, created, expires, max_uses)
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 WHERE NOT EXISTS (SELECT 1 FROM devices WHERE code = ?1)`)
+        .bind(key, String(b.note || "").slice(0, 500), kind, kind === "url" ? link : "", kind === "file" ? fid : "",
+          kind === "file" ? String(b.fileName || "").slice(0, 200) : "", num(b.channels), groupsJson(b.groups), epg.slice(0, 1000),
+          String(b.epgAuto || "").slice(0, 1000), num(b.archive), now, expires, uses).run();
+      if (r.meta.changes) return json({ ok: true, key, expires, maxUses: uses });
+    }
+    throw new Error("не удалось создать ключ");
+  },
+
+  async "POST key-delete"(req, env) {
+    const b = await req.json().catch(() => ({}));
+    const k = await env.SQL.prepare("DELETE FROM access_keys WHERE key = ? RETURNING fid").bind(cleanCode(b.key)).first();
+    if (!k) return json({ error: "Ключ не найден" }, 404);
+    if (k.fid) await env.DB.delete("k3u:" + k.fid);
     return json({ ok: true });
   },
 
@@ -633,6 +749,8 @@ async function healthCheck(env, when) {
       env.SQL.prepare("DELETE FROM checks WHERE ts < ?").bind(ts - 90 * DAY),
       env.SQL.prepare("DELETE FROM days WHERE day < ?").bind(dayKey(ts - 90 * DAY)),
       env.SQL.prepare("DELETE FROM views WHERE start < ?").bind(ts - 91 * DAY),
+      env.SQL.prepare("DELETE FROM key_tries WHERE ts < ?").bind(ts - DAY),
+      env.SQL.prepare("DELETE FROM access_keys WHERE expires < ?").bind(ts - 30 * DAY), // месяц видно, кто подключился
     ]);
   }
   await migrateKv(env);
@@ -687,6 +805,9 @@ function groupsJson(g) {
   if (!Array.isArray(g)) return "[]";
   return JSON.stringify(g.slice(0, 5000).map((x) => [String((x && x[0]) || "").slice(0, 200), num(x && x[1])]));
 }
+
+// случайные 6 цифр (первая — не ноль)
+function randomCode() { return String((crypto.getRandomValues(new Uint32Array(1))[0] % 900000) + 100000); }
 
 // секретный ключ устройства: 32 случайных байта
 function newToken() {
