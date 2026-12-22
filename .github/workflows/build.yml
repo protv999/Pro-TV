@@ -48,15 +48,19 @@ jobs:
           grep -qi "08:4A:4F\|084a4f" certs.txt || { echo "::error::APK подписан не тем ключом"; exit 1; }
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk MyTV.apk
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          if [ -z "$VERSION" ]; then echo "::error::Не найдена версия приложения"; exit 1; fi
+          echo "APK_NAME=ViON_$VERSION" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "ViON_$VERSION.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MyTV-apk
-          path: MyTV.apk
+          name: ${{ env.APK_NAME }}
+          path: ${{ env.APK_NAME }}.apk
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: MyTV.apk
+          files: ${{ env.APK_NAME }}.apk

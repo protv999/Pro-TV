@@ -13,7 +13,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-/** Связь с сервером Pro-TV: код устройства и адрес плейлиста. Все функции — не в главном потоке. */
+/** Связь с сервером ViON: код устройства и адрес плейлиста. Все функции — не в главном потоке. */
 object Server {
 
     data class State(

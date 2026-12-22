@@ -1,4 +1,4 @@
--- База данных Pro-TV (Cloudflare D1). Применяется командой:
+-- База данных ViON (Cloudflare D1). Применяется командой:
 --   npx wrangler d1 execute pro-tv --remote --file schema.sql
 -- Сами плейлисты-файлы лежат в KV (m3u:<id>), здесь — только сведения о клиентах.
 

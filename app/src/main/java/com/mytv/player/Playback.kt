@@ -150,7 +150,7 @@ object Playback {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
-            .setUserAgent(ch.userAgent.ifEmpty { "Pro-TV/${BuildConfig.VERSION_NAME}" })
+            .setUserAgent(ch.userAgent.ifEmpty { "ViON/${BuildConfig.VERSION_NAME}" })
         if (ch.referrer.isNotEmpty()) http.setDefaultRequestProperties(mapOf("Referer" to ch.referrer))
         // Сбой загрузки куска видео — несколько повторов, прежде чем считать это ошибкой.
         val source = DefaultMediaSourceFactory(ctx).setDataSourceFactory(http)

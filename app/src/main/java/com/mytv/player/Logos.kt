@@ -44,7 +44,7 @@ object Logos {
         c.connectTimeout = 8000
         c.readTimeout = 8000
         c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", "Pro-TV/${BuildConfig.VERSION_NAME} (Android)")
+        c.setRequestProperty("User-Agent", "ViON/${BuildConfig.VERSION_NAME} (Android)")
         try {
             if (c.responseCode !in 200..299) return null
             val bytes = c.inputStream.use { it.readBytes() }

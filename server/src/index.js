@@ -1,4 +1,4 @@
-// Сервер Pro-TV (Cloudflare Workers, бесплатный тариф).
+// Сервер ViON (Cloudflare Workers, бесплатный тариф).
 //
 // Приложение (с версии 0.8.0 каждый запрос несёт секретный ключ устройства в заголовке X-Device-Token):
 //   POST /api/register  {id, tk:1}   -> {code, token}  — устройство получает свой 6-значный код и ключ
@@ -271,7 +271,7 @@ async function m3uParts(dev, url, env, n) {
   if (n === 0) {
     // первая часть — свежий плейлист у поставщика, запоминаем на время скачивания
     let r;
-    try { r = await fetch(dev.url, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (Pro-TV)" } }); }
+    try { r = await fetch(dev.url, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (ViON)" } }); }
     catch (e) { return json({ error: "Не удалось скачать плейлист у поставщика: " + ((e && e.message) || e) }, 502); }
     if (!r.ok) return json({ error: "Поставщик плейлиста ответил ошибкой " + r.status }, 502);
     const buf = await r.arrayBuffer();
@@ -300,7 +300,7 @@ async function m3u(req, url, env) {
   // плейлист по ссылке: скачиваем сами, чтобы ссылка поставщика не попала на устройство
   let r;
   try {
-    r = await fetch(dev.url, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (Pro-TV)" } });
+    r = await fetch(dev.url, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (ViON)" } });
   } catch (e) {
     return json({ error: "Не удалось скачать плейлист у поставщика: " + ((e && e.message) || e) }, 502);
   }
@@ -690,7 +690,7 @@ const ADMIN = {
     if (!/^https?:\/\//i.test(link)) return json({ error: "Ссылка должна начинаться с http:// или https://" }, 400);
     let r;
     try {
-      r = await fetch(link, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (Pro-TV admin)" } });
+      r = await fetch(link, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (ViON admin)" } });
     } catch (e) {
       return json({ error: "Не удалось открыть ссылку: " + ((e && e.message) || e) }, 502);
     }

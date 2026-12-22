@@ -1,4 +1,4 @@
-# Сервер Pro-TV: коды устройств, плейлисты и админ-панель (Cloudflare Workers, бесплатный тариф).
+# Сервер ViON: коды устройств, плейлисты и админ-панель (Cloudflare Workers, бесплатный тариф).
 name = "pro-tv"
 main = "src/index.js"
 compatibility_date = "2025-01-01"

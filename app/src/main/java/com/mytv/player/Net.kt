@@ -85,7 +85,7 @@ object Net {
     }
     private val secureClient by lazy { client.newBuilder().dns(Secure).build() }
 
-    private const val AGENT = "Pro-TV/${BuildConfig.VERSION_NAME}"
+    private const val AGENT = "ViON/${BuildConfig.VERSION_NAME}"
 
     /** Обычная загрузка по ссылке (телепрограмма, плейлист не с нашего сервера). */
     fun get(url: String, readTimeoutMs: Int = 30_000): Response =
