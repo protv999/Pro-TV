@@ -1,4 +1,4 @@
-// Резервная копия «Мой ТВ»: база клиентов, файлы плейлистов, ключ подписи приложения и инструкция.
+// Резервная копия «ViON»: база клиентов, файлы плейлистов, ключ подписи приложения и инструкция.
 // Запуск: двойной щелчок по backup.cmd (или: node tools/backup.mjs).
 // Копия кладётся в Документы\Pro-TV-backups\<дата>. В ней ПАРОЛИ ключа подписи — не выкладывайте её в открытый доступ.
 import { execFileSync } from "node:child_process";
@@ -24,7 +24,7 @@ const ok = (t) => { report.push("OK    " + t); console.log("  ✔ " + t); };
 const bad = (t) => { report.push("ОШИБКА " + t); console.log("  ✖ " + t); };
 const wr = (args, opts = {}) => execFileSync(process.execPath, [WRANGLER, ...args], { cwd: SERVER, maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], ...opts });
 
-console.log("\nРезервная копия «Мой ТВ» → " + OUT + "\n");
+console.log("\nРезервная копия «ViON» → " + OUT + "\n");
 
 // 1. База клиентов (Cloudflare D1): коды, примечания, плейлисты-ссылки, группы, история просмотров
 try {
