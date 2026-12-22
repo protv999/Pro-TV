@@ -136,7 +136,7 @@ async function device(req, env, id, canTakeKey = false) {
   } else if (!given && !canTakeKey && (await strictMode(env))) {
     // Строгий режим не пускает только старые версии. Новая версия (tk=1) без ключа —
     // это после «Выдать новый ключ»: её пропускаем, она сейчас получит ключ.
-    return [null, json({ error: "Устаревшая версия приложения. Установите новую версию «Мой ТВ»." }, 426)];
+    return [null, json({ error: "Устаревшая версия приложения. Установите новую версию «ViON»." }, 426)];
   }
   return [dev, null];
 }
@@ -460,7 +460,7 @@ const ADMIN = {
     if (data.byteLength > MAX_APK) return json({ error: "Файл больше 24 МБ" }, 400);
     let info;
     try { info = await apkInfo(data); } catch (e) { return json({ error: "Это не похоже на APK: " + ((e && e.message) || e) }, 400); }
-    if (info.package !== PACKAGE) return json({ error: `Это другое приложение (${info.package}), а не «Мой ТВ»` }, 400);
+    if (info.package !== PACKAGE) return json({ error: `Это другое приложение (${info.package}), а не «ViON»` }, 400);
     if (!info.code) return json({ error: "В файле не найден номер версии" }, 400);
     const prev = await published(env);
     await env.DB.put("apk:" + info.code, data);

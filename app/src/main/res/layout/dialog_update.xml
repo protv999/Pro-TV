@@ -9,10 +9,10 @@
     android:padding="32dp">
 
     <ImageView
-        android:layout_width="72dp"
-        android:layout_height="72dp"
+        android:layout_width="84dp"
+        android:layout_height="60dp"
         android:importantForAccessibility="no"
-        android:src="@drawable/ic_launcher" />
+        android:src="@drawable/logo" />
 
     <TextView
         android:layout_width="wrap_content"

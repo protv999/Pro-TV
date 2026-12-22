@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- mipMap — чтобы уменьшенная картинка оставалась гладкой -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:mipMap="true" android:src="@drawable/logo_word" />

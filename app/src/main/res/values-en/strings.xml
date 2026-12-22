@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">My TV</string>
+    <string name="app_name">ViON</string>
     <string name="loading">Loading…</string>
     <string name="activate_title">This device\'s code</string>
     <string name="activate_hint">Send this code to the administrator — your channels will appear as soon as you are connected.\n\nIf the administrator gave you a key, press “Enter key”.</string>

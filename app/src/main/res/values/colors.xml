@@ -10,4 +10,5 @@
     <color name="accent2">#FF9F2E</color>
     <color name="focus">#2A3F7A</color>
     <color name="selected">#1E2A4E</color>
+    <color name="icon_bg">#F1F5FF</color>
 </resources>

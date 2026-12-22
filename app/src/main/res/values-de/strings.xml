@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mein TV</string>
+    <string name="app_name">ViON</string>
     <string name="loading">Wird geladen…</string>
     <string name="activate_title">Code dieses Geräts</string>
     <string name="activate_hint">Senden Sie diesen Code an den Administrator – die Sender erscheinen von selbst, sobald er Sie verbindet.\n\nHaben Sie vom Administrator einen Schlüssel erhalten? Drücken Sie „Schlüssel eingeben“.</string>

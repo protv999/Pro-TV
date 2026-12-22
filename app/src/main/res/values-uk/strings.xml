@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Моє ТБ</string>
+    <string name="app_name">ViON</string>
     <string name="loading">Завантаження…</string>
     <string name="activate_title">Код цього пристрою</string>
     <string name="activate_hint">Надішліть цей код адміністратору — канали з’являться самі, щойно він вас підключить.\n\nЯкщо адміністратор дав вам ключ, натисніть «Ввести ключ».</string>

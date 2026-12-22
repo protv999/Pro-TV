@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mi TV</string>
+    <string name="app_name">ViON</string>
     <string name="loading">Cargando…</string>
     <string name="activate_title">Código de este dispositivo</string>
     <string name="activate_hint">Envíe este código al administrador: los canales aparecerán solos en cuanto le conecte.\n\nSi el administrador le dio una clave, pulse «Introducir clave».</string>

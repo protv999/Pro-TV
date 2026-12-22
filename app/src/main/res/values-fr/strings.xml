@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Ma TV</string>
+    <string name="app_name">ViON</string>
     <string name="loading">Chargement…</string>
     <string name="activate_title">Code de cet appareil</string>
     <string name="activate_hint">Envoyez ce code à l\'administrateur : les chaînes apparaîtront dès qu\'il vous aura connecté.\n\nSi l\'administrateur vous a donné une clé, appuyez sur « Saisir la clé ».</string>
