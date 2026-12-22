@@ -246,13 +246,25 @@
                         android:paddingBottom="10dp">
 
                         <TextView style="@style/ColumnTitle" android:text="@string/menu_title" />
-                        <TextView android:id="@+id/m_search" style="@style/MenuItem" android:drawableStart="@drawable/ic_search" android:text="@string/g_search" />
-                        <TextView android:id="@+id/m_fav" style="@style/MenuItem" android:drawableStart="@drawable/ic_star" android:text="@string/g_fav" />
-                        <TextView android:id="@+id/m_recent" style="@style/MenuItem" android:drawableStart="@drawable/ic_history" android:text="@string/m_recent" />
                         <TextView android:id="@+id/m_reload" style="@style/MenuItem" android:drawableStart="@drawable/ic_refresh" android:text="@string/btn_reload" />
                         <TextView android:id="@+id/m_net" style="@style/MenuItem" android:drawableStart="@drawable/ic_network" android:text="@string/m_net" />
                         <TextView android:id="@+id/m_settings" style="@style/MenuItem" android:drawableStart="@drawable/ic_settings" android:text="@string/tab_settings" />
+                        <TextView android:id="@+id/m_restart" style="@style/MenuItem" android:drawableStart="@drawable/ic_restart" android:text="@string/m_restart" />
                         <TextView android:id="@+id/m_exit" style="@style/MenuItem" android:drawableStart="@drawable/ic_exit" android:text="@string/m_exit" />
+
+                        <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+
+                        <!-- код устройства — внизу слева -->
+                        <TextView
+                            android:id="@+id/menu_code"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:paddingHorizontal="10dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="4dp"
+                            android:textColor="@color/muted"
+                            android:textSize="15sp" />
                     </LinearLayout>
                 </ScrollView>
             </FrameLayout>

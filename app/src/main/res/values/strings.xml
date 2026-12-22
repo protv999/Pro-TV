@@ -160,7 +160,8 @@
 
     <!-- боковое меню, поиск, проверка связи -->
     <string name="menu_title">Меню</string>
-    <string name="m_recent">Недавние каналы</string>
+    <string name="m_restart">Перезапустить приложение</string>
+    <string name="menu_code">Код устройства: %1$s</string>
     <string name="m_net">Проверка связи</string>
     <string name="m_exit">Выход</string>
     <string name="g_recent">Недавние</string>

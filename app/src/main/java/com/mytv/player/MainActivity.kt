@@ -788,16 +788,14 @@ class MainActivity : Activity() {
     // Каналы ◀ группы ◀ меню. Меню выезжает поверх групп так же, как группы поверх каналов.
 
     private var menuOpen = false
-    private val menuItems by lazy { listOf(R.id.m_search, R.id.m_fav, R.id.m_recent, R.id.m_reload, R.id.m_net, R.id.m_settings, R.id.m_exit).map { findViewById<View>(it) } }
+    private val menuItems by lazy { listOf(R.id.m_reload, R.id.m_net, R.id.m_settings, R.id.m_restart, R.id.m_exit).map { findViewById<View>(it) } }
 
     private fun setupMenu() {
         val act = mapOf<Int, () -> Unit>(
-            R.id.m_search to { askSearch() },
-            R.id.m_fav to { openGroup(groups.indexOfFirst { it is Group.Fav }) },
-            R.id.m_recent to { openGroup(groups.indexOfFirst { it is Group.Recent }) },
             R.id.m_reload to { closeMenu(toGroups = false); closeGroups(); toast(getString(R.string.loading)); forceReload() },
             R.id.m_net to { Dialogs.network(this, previewChannel?.url) },
             R.id.m_settings to { closeMenu(toGroups = false); closeGroups(focusChannels = false); showPage(settings = true) },
+            R.id.m_restart to { startActivity(Intent(this, RestartActivity::class.java)) },
             R.id.m_exit to { finish() },
         )
         menuItems.forEach { v ->
@@ -826,6 +824,7 @@ class MainActivity : Activity() {
     private fun openMenu() {
         if (menuOpen) return
         menuOpen = true
+        findViewById<TextView>(R.id.menu_code).text = Server.savedCode(this)?.let { getString(R.string.menu_code, it) } ?: ""
         menuPanel.animate().cancel(); groupsPanel.animate().cancel()
         if (menuPanel.visibility != View.VISIBLE) menuPanel.translationX = -menuPanel.width.toFloat()
         menuPanel.visibility = View.VISIBLE

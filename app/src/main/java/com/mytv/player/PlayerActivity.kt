@@ -19,6 +19,7 @@ import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.ListView
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.media3.common.C
@@ -101,9 +102,12 @@ class PlayerActivity : Activity() {
     private lateinit var chlistView: TvListView
     /** Программа выделенного канала — правее списка. */
     private lateinit var chprog: View
-    private lateinit var chprogList: TvListView
-    private var progChannel: Channel? = null
-    private var progItems: List<Programme> = emptyList()
+    /** Две страницы программы: [progPage] видна, вторая готовит следующий канал. */
+    private lateinit var progPage: ProgPage
+    private lateinit var progSpare: ProgPage
+    private val chprogList get() = progPage.list
+    private val progChannel get() = progPage.channel
+    private val progItems get() = progPage.items
     private var panelQuery = ""
     private lateinit var chlistTitle: TextView
     private lateinit var digits: DigitInput
@@ -113,6 +117,10 @@ class PlayerActivity : Activity() {
     private var panelShowsGroups = false
     private var panelGroup = ""
     private val hideList = Runnable { hideList() }
+    /** Пока список открыт, полоски «сколько прошло» и названия передач обновляются сами. */
+    private val listTick = object : Runnable {
+        override fun run() { if (listOpen) { if (!panelShowsGroups) listAdapter.notifyDataSetChanged(); handler.postDelayed(this, 30_000L) } }
+    }
 
     private var index = 0
     private val handler = Handler(Looper.getMainLooper())
@@ -208,9 +216,8 @@ class PlayerActivity : Activity() {
             override fun onNothingSelected(l: AdapterView<*>?) = Unit
         }
         chprog = findViewById(R.id.chprog)
-        chprogList = findViewById(R.id.chprog_list)
-        chprogList.adapter = progAdapter
-        chprogList.setOnItemClickListener { _, _, pos, _ -> pickFromProg(pos) }
+        progPage = ProgPage(findViewById(R.id.prog_a))
+        progSpare = ProgPage(findViewById(R.id.prog_b))
         // удержали OK на канале — окошко «добавить в избранное?» (видео продолжает идти)
         chlistView.setOnItemLongClickListener { _, _, pos, _ ->
             val ch = if (panelShowsGroups) null else panelChannels.getOrNull(pos)
@@ -735,7 +742,6 @@ class PlayerActivity : Activity() {
     }
 
     private val guideAdapter = ProgAdapter({ guideItems }, { current() })
-    private val progAdapter = ProgAdapter({ progItems }, { progChannel ?: current() })
 
     /** Строки телепрограммы канала [channel] (панель справа и колонка рядом со списком каналов). */
     private inner class ProgAdapter(private val items: () -> List<Programme>, private val channel: () -> Channel) : BaseAdapter() {
@@ -888,6 +894,7 @@ class PlayerActivity : Activity() {
         chlist.animate().translationX(0f).alpha(1f).setDuration(280)
             .setInterpolator(DecelerateInterpolator(2.2f)).start()
         chlistView.requestFocus()
+        handler.removeCallbacks(listTick); handler.postDelayed(listTick, 30_000L)
         keepList()
     }
 
@@ -896,6 +903,7 @@ class PlayerActivity : Activity() {
         handler.removeCallbacks(hideList)
         if (!listOpen) return
         listOpen = false
+        handler.removeCallbacks(listTick)
         hideProg()
         finishSwap()
         chlist.animate().cancel()
@@ -969,38 +977,78 @@ class PlayerActivity : Activity() {
     /** Канал под рамкой сменился. Крошечная пауза — чтобы при удержании ▲▼ не перестраивать программу каждый раз. */
     private fun progSoon() {
         handler.removeCallbacks(showProg)
-        if (listOpen && !panelShowsGroups) handler.postDelayed(showProg, 70)
+        if (listOpen && !panelShowsGroups) handler.postDelayed(showProg, 110)
     }
 
     private fun showProg() {
         // узкий экран (телефон) — места справа нет
         if (!listOpen || panelShowsGroups || resources.configuration.screenWidthDp < 860) return
         val ch = panelChannels.getOrNull(chlistView.selectedItemPosition) ?: current()
-        val changed = progChannel?.url != ch.url
-        progChannel = ch
-        progItems = programmesOf(ch)
-        val now = System.currentTimeMillis()
-        findViewById<TextView>(R.id.chprog_title).text = "${ch.number}. ${ch.name}"
-        findViewById<TextView>(R.id.chprog_sub).text = when {
-            progItems.isEmpty() -> getString(if (Epg.loading) R.string.epg_loading else R.string.guide_empty)
-            ch.hasArchive -> getString(R.string.prog_hint_archive, ch.catchupDays)
-            else -> getString(R.string.prog_hint)
+        val opened = chprog.visibility != View.VISIBLE
+        val old = progPage.channel
+        when {
+            opened || old == null -> { progSpare.hide(); progPage.fill(ch); progPage.show() }
+            old.url == ch.url -> progPage.fill(ch)
+            else -> {
+                // старая программа гаснет и чуть отъезжает, новая мягко выплывает с той стороны, куда листали
+                val from = panelChannels.indexOfFirst { it.url == old.url }
+                val dir = if (chlistView.selectedItemPosition >= from) 1 else -1
+                val gone = progPage
+                progPage = progSpare; progSpare = gone
+                progPage.fill(ch)
+                gone.leave(dir)
+                progPage.enter(dir)
+            }
         }
-        progAdapter.notifyDataSetChanged()
-        val i = Epg.indexAt(progItems, if (ch.url == current().url && !isVod()) position() else now)
-        chprogList.setSelection(if (i >= 0) i else progItems.indexOfFirst { it.start > now }.coerceAtLeast(0))
-        if (chprog.visibility != View.VISIBLE || chprog.alpha < 1f) {
-            if (chprog.visibility != View.VISIBLE) { chprog.visibility = View.VISIBLE; chprog.alpha = 0f; chprog.translationX = -dp(40f) }
+        if (opened) { chprog.visibility = View.VISIBLE; chprog.alpha = 0f; chprog.translationX = -dp(40f) }
+        if (chprog.alpha < 1f) {
             chprog.animate().cancel()
             chprog.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(DecelerateInterpolator(2f)).withEndAction(null).start()
         }
-        if (changed) {
-            chprogList.animate().cancel()
-            chprogList.alpha = 0f; chprogList.translationY = dp(14f)
-            chprogList.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(DecelerateInterpolator(2f)).start()
-        }
     }
 
+    private inner class ProgPage(private val root: View) {
+        val list: TvListView = root.findViewById(R.id.chprog_list)
+        var channel: Channel? = null
+        var items: List<Programme> = emptyList()
+        private val adapter = ProgAdapter({ items }, { channel ?: current() })
+
+        init {
+            list.adapter = adapter
+            list.setOnItemClickListener { _, _, pos, _ -> pickFromProg(pos) }
+        }
+
+        fun fill(ch: Channel) {
+            channel = ch
+            items = programmesOf(ch)
+            val now = System.currentTimeMillis()
+            root.findViewById<TextView>(R.id.chprog_title).text = "${ch.number}. ${ch.name}"
+            root.findViewById<TextView>(R.id.chprog_sub).text = when {
+                items.isEmpty() -> getString(if (Epg.loading) R.string.epg_loading else R.string.guide_empty)
+                ch.hasArchive -> getString(R.string.prog_hint_archive, ch.catchupDays)
+                else -> getString(R.string.prog_hint)
+            }
+            adapter.notifyDataSetChanged()
+            val i = Epg.indexAt(items, if (ch.url == current().url && !isVod()) position() else now)
+            list.setSelection(if (i >= 0) i else items.indexOfFirst { it.start > now }.coerceAtLeast(0))
+        }
+
+        fun show() { root.animate().cancel(); root.visibility = View.VISIBLE; root.alpha = 1f; root.translationY = 0f }
+        fun hide() { root.animate().cancel(); root.visibility = View.INVISIBLE }
+
+        fun leave(dir: Int) {
+            root.animate().cancel()
+            root.animate().alpha(0f).translationY(-dir * dp(10f)).setStartDelay(0).setDuration(150)
+                .setInterpolator(DecelerateInterpolator()).withLayer().withEndAction { root.visibility = View.INVISIBLE }.start()
+        }
+
+        fun enter(dir: Int) {
+            root.animate().cancel()
+            root.visibility = View.VISIBLE; root.alpha = 0f; root.translationY = dir * dp(20f)
+            root.animate().alpha(1f).translationY(0f).setStartDelay(60).setDuration(300)
+                .setInterpolator(DecelerateInterpolator(2f)).withLayer().withEndAction(null).start()
+        }
+    }
     private fun hideProg() {
         handler.removeCallbacks(showProg)
         if (chprog.visibility != View.VISIBLE) return
@@ -1127,6 +1175,11 @@ class PlayerActivity : Activity() {
                 val prog = Epg.at(ch, System.currentTimeMillis())
                 text = prog?.let { "${clockFmt.format(Date(it.start))}  ${it.title}" } ?: ""
                 visibility = if (prog != null) View.VISIBLE else View.GONE
+                v.findViewById<ProgressBar>(R.id.now_bar).let { bar ->
+                    bar.visibility = visibility
+                    if (prog != null) bar.progress =
+                        ((System.currentTimeMillis() - prog.start) * 1000 / (prog.stop - prog.start).coerceAtLeast(1)).toInt().coerceIn(0, 1000)
+                }
             }
             v.findViewById<View>(R.id.fav).visibility = if (ch.url in Playlist.favorites(this@PlayerActivity)) View.VISIBLE else View.GONE
             v.findViewById<View>(R.id.arch).visibility = if (ch.hasArchive) View.VISIBLE else View.GONE

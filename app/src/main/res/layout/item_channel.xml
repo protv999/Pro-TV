@@ -67,6 +67,20 @@
             android:textColor="@color/muted"
             android:textSize="13sp"
             android:visibility="gone" />
+
+        <!-- сколько передачи уже прошло -->
+        <ProgressBar
+            android:id="@+id/now_bar"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="6dp"
+            android:importantForAccessibility="no"
+            android:max="1000"
+            android:minHeight="3dp"
+            android:progressDrawable="@drawable/now_bar"
+            android:visibility="gone" />
     </LinearLayout>
 
     <ImageView
