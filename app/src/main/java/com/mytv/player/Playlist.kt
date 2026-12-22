@@ -175,8 +175,13 @@ object Playlist {
         if (ch.url == lastUrl) return
         if (lastUrl != null) prevUrl = lastUrl
         lastUrl = ch.url
-        ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE).edit().putString("last", ch.url).putString("prev", prevUrl).apply()
+        val recent = (listOf(ch.url) + recents(ctx)).distinct().take(30)
+        ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE).edit().putString("last", ch.url).putString("prev", prevUrl)
+            .putString("recent", recent.joinToString("\n")).apply()
     }
+    /** Адреса недавних каналов, последний — первым. */
+    fun recents(ctx: Context): List<String> =
+        (ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE).getString("recent", "") ?: "").split('\n').filter { it.isNotEmpty() }
     fun readPrev(ctx: Context): String? =
         ctx.getSharedPreferences("pro_tv", Context.MODE_PRIVATE).getString("prev", null)
     fun readLast(ctx: Context): String? =

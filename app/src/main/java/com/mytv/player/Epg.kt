@@ -261,11 +261,10 @@ object Epg {
         val descFrom = now - 6 * 3600_000L
         val descTo = now + DAY
 
-        val c = Server.open(url)
-        c.readTimeout = 60_000
+        val resp = Net.get(url, 60_000)
         try {
-            if (c.responseCode !in 200..299) error("EPG: ответ ${c.responseCode}")
-            unpack(BufferedInputStream(c.inputStream, 64 * 1024)).use { input ->
+            if (!resp.isSuccessful) error("EPG: ответ ${resp.code}")
+            unpack(BufferedInputStream(resp.body!!.byteStream(), 64 * 1024)).use { input ->
                 val p = Xml.newPullParser()
                 p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
                 p.setInput(input, null)
@@ -328,7 +327,7 @@ object Epg {
                 }
             }
         } finally {
-            c.disconnect()
+            resp.close()
         }
     }
 

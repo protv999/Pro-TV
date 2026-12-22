@@ -1,7 +1,6 @@
 package com.mytv.player
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -12,8 +11,6 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.widget.AdapterView
 import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.ImageView
@@ -58,8 +55,7 @@ class MainActivity : Activity() {
     private lateinit var nowGroup: TextView
     private lateinit var nowStatus: TextView
     private lateinit var clock: TextView
-    private lateinit var tabTv: TextView
-    private lateinit var tabSettings: TextView
+    private lateinit var menuPanel: View
     private lateinit var pageTv: View
     private lateinit var pageSettings: View
     private lateinit var hintBar: View
@@ -79,6 +75,7 @@ class MainActivity : Activity() {
         class Search(t: String) : Group(t)
         class All(t: String) : Group(t)
         class Fav(t: String) : Group(t)
+        class Recent(t: String) : Group(t)
         class Named(t: String) : Group(t)
     }
 
@@ -120,15 +117,16 @@ class MainActivity : Activity() {
         groupsPanel = findViewById(R.id.groups_panel)
         groupsScrim = findViewById(R.id.groups_scrim)
         groupChevron = findViewById(R.id.group_chevron)
+        menuPanel = findViewById(R.id.menu_panel)
+        menuPanel.isFocusable = false
         setupGroupsDrawer()
+        setupMenu()
         preview = findViewById(R.id.preview)
         findViewById<View>(R.id.preview_frame).clipToOutline = true // видео не вылезает за скруглённые углы
         nowName = findViewById(R.id.now_name)
         nowGroup = findViewById(R.id.now_group)
         nowStatus = findViewById(R.id.now_status)
         clock = findViewById(R.id.clock)
-        tabTv = findViewById(R.id.tab_tv)
-        tabSettings = findViewById(R.id.tab_settings)
         pageTv = findViewById(R.id.page_tv)
         pageSettings = findViewById(R.id.page_settings)
         hintBar = findViewById(R.id.hint)
@@ -140,9 +138,8 @@ class MainActivity : Activity() {
         }
 
         setupLists()
-        tabTv.setOnClickListener { showPage(settings = false) }
-        tabSettings.setOnClickListener { showPage(settings = true) }
         setupSettingsNav()
+        findViewById<View>(R.id.btn_net).setOnClickListener { Dialogs.network(this, null) }
         findViewById<View>(R.id.btn_reload).setOnClickListener { forceReload() }
         // настройки плеера: нажатие переключает значение
         findViewById<View>(R.id.set_decoder).setOnClickListener {
@@ -328,6 +325,7 @@ class MainActivity : Activity() {
         val g = groups.getOrNull(currentGroup)
         if (g == null || channelsOf(g).none { it.url == ch.url }) selectGroup(1, focusChannel = ch)
         else selectGroup(currentGroup, focusChannel = ch)
+        closeMenu(toGroups = false); closeGroups()
         showPage(settings = false)
         channelsView.requestFocus()
         playPreview(ch)
@@ -452,6 +450,7 @@ class MainActivity : Activity() {
         loading.visibility = View.GONE
         tv.visibility = View.GONE
         activation.visibility = View.VISIBLE
+        findViewById<View>(R.id.btn_net).requestFocus()
         Server.savedCode(this)?.let { codeView.text = it }
     }
 
@@ -484,6 +483,7 @@ class MainActivity : Activity() {
         is Group.Named -> "n:" + g.title
         is Group.All -> "all"
         is Group.Fav -> "fav"
+        is Group.Recent -> null // список меняется сам — при запуске открываем обычную группу
         is Group.Search -> null
     }
 
@@ -509,8 +509,6 @@ class MainActivity : Activity() {
         pageTv.visibility = if (settings) View.GONE else View.VISIBLE
         pageSettings.visibility = if (settings) View.VISIBLE else View.GONE
         hintBar.visibility = if (settings) View.INVISIBLE else View.VISIBLE
-        tabTv.isSelected = !settings
-        tabSettings.isSelected = settings
         if (opening) {
             // настройки всегда открываются с раздела «Общие»; колонка разделов мягко выезжает
             curSection = -1
@@ -549,9 +547,9 @@ class MainActivity : Activity() {
             // с пунктов раздела влево — всегда к своему разделу (а не к соседнему)
             setRows[i].forEach { it.nextFocusLeftId = cat.id }
         }
-        // последний раздел вниз — никуда; первый вверх — на вкладки
+        // края списка разделов: дальше никуда
         setCats.last().nextFocusDownId = setCats.last().id
-        setCats.first().nextFocusUpId = R.id.tab_settings
+        setCats.first().nextFocusUpId = setCats.first().id
     }
 
     private fun showSection(i: Int) {
@@ -666,7 +664,7 @@ class MainActivity : Activity() {
 
     private fun buildGroups() {
         val named = Playlist.channels.map { it.group }.distinct().map { Group.Named(it) }
-        groups = listOf(Group.Search(getString(R.string.g_search)), Group.All(getString(R.string.g_all)), Group.Fav(getString(R.string.g_fav))) + named
+        groups = listOf(Group.Search(getString(R.string.g_search)), Group.All(getString(R.string.g_all)), Group.Fav(getString(R.string.g_fav)), Group.Recent(getString(R.string.g_recent))) + named
         groupsTitle.text = getString(R.string.groups_title, Playlist.channels.size)
         (groupsView.adapter as BaseAdapter).notifyDataSetChanged()
     }
@@ -675,6 +673,7 @@ class MainActivity : Activity() {
         is Group.Search -> if (searchText.isEmpty()) emptyList() else Pin.visible(this, Playlist.channels).filter { it.name.contains(searchText, ignoreCase = true) }
         is Group.All -> Pin.visible(this, Playlist.channels)
         is Group.Fav -> Pin.visible(this, Playlist.channels).filter { it.url in favs }
+        is Group.Recent -> { val by = Pin.visible(this, Playlist.channels).associateBy { it.url }; Playlist.recents(this).mapNotNull { by[it] } }
         is Group.Named -> if (Pin.isLocked(this, g.title)) emptyList() else Playlist.channels.filter { it.group == g.title }
     }
 
@@ -682,6 +681,7 @@ class MainActivity : Activity() {
         is Group.Search -> ""
         is Group.All -> Pin.visible(this, Playlist.channels).size.toString()
         is Group.Fav -> Pin.visible(this, Playlist.channels).count { it.url in favs }.toString()
+        is Group.Recent -> channelsOf(g).size.toString()
         is Group.Named -> Playlist.channels.count { it.group == g.title }.toString()
     }
 
@@ -722,6 +722,7 @@ class MainActivity : Activity() {
                     is Group.Search -> R.drawable.ic_search
                     is Group.All -> R.drawable.ic_apps
                     is Group.Fav -> R.drawable.ic_star
+                    is Group.Recent -> R.drawable.ic_history
                     is Group.Named -> if (g.title in Pin.lockedGroups(this@MainActivity)) R.drawable.ic_lock else R.drawable.ic_folder
                 })
                 @Suppress("DEPRECATION") icon.setColorFilter(resources.getColor(if (g is Group.Fav) R.color.accent2 else R.color.muted))
@@ -746,11 +747,7 @@ class MainActivity : Activity() {
                 val v = convert ?: LayoutInflater.from(parent.context).inflate(R.layout.item_channel_main, parent, false)
                 val ch = shown[p]
                 v.findViewById<TextView>(R.id.number).text = ch.number.toString()
-                v.findViewById<TextView>(R.id.name).apply {
-                    text = ch.name
-                    animate().cancel()
-                    translationX = if (v === focusedRow && p == channelsView.selectedItemPosition && channelsView.hasFocus()) dp(8) else 0f
-                }
+                v.findViewById<TextView>(R.id.name).text = ch.name
                 v.findViewById<View>(R.id.fav).visibility = if (ch.url in favs) View.VISIBLE else View.GONE
                 v.findViewById<View>(R.id.arch).visibility = if (ch.hasArchive) View.VISIBLE else View.GONE
                 val letter = v.findViewById<TextView>(R.id.logo_letter)
@@ -760,12 +757,6 @@ class MainActivity : Activity() {
             }
         }
         channelsView.emptyView = null
-        // Строка под фокусом: название мягко сдвигается вправо — фокус «перетекает», а не прыгает
-        channelsView.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) { highlightRow(if (channelsView.hasFocus()) view else null) }
-            override fun onNothingSelected(parent: AdapterView<*>?) { highlightRow(null) }
-        }
-        channelsView.setOnFocusChangeListener { _, has -> highlightRow(if (has) channelsView.selectedView else null) }
         // OK (или касание) на канале: первый раз — смотреть в окне справа, второй раз — во весь экран
         channelsView.setOnItemClickListener { _, _, pos, _ ->
             val ch = shown.getOrNull(pos) ?: return@setOnItemClickListener
@@ -776,28 +767,97 @@ class MainActivity : Activity() {
     }
 
     private fun askSearch() {
-        val input = EditText(this).apply {
-            setText(searchText)
-            hint = getString(R.string.search_hint)
-            setSingleLine()
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-        }
-        val dlg = AlertDialog.Builder(this)
-            .setTitle(R.string.g_search)
-            .setView(input)
-            .setPositiveButton(R.string.search_go) { _, _ -> runSearch(input.text.toString()) }
-            .setNegativeButton(R.string.cancel, null)
-            .create()
-        input.setOnEditorActionListener { _, _, _ -> runSearch(input.text.toString()); dlg.dismiss(); true }
-        dlg.show()
+        Dialogs.search(this, searchText, { q -> channelsOf(q).map { it.name } }) { runSearch(it) }
     }
+
+    private fun channelsOf(query: String) = Pin.visible(this, Playlist.channels).filter { it.name.contains(query, ignoreCase = true) }
 
     private fun runSearch(text: String) {
-        searchText = text.trim()
-        selectGroup(0)
-        if (groupsOpen) closeGroups(animateList = true) else channelsView.requestFocus()
+        searchText = text
+        openGroup(0)
     }
 
+    /** Открыть группу и вернуться к каналам. */
+    private fun openGroup(pos: Int) {
+        selectGroup(pos)
+        closeMenu(toGroups = false)
+        closeGroups(animateList = true)
+    }
+
+    // ---------- меню ----------
+    // Каналы ◀ группы ◀ меню. Меню выезжает поверх групп так же, как группы поверх каналов.
+
+    private var menuOpen = false
+    private val menuItems by lazy { listOf(R.id.m_search, R.id.m_fav, R.id.m_recent, R.id.m_reload, R.id.m_net, R.id.m_settings, R.id.m_exit).map { findViewById<View>(it) } }
+
+    private fun setupMenu() {
+        val act = mapOf<Int, () -> Unit>(
+            R.id.m_search to { askSearch() },
+            R.id.m_fav to { openGroup(groups.indexOfFirst { it is Group.Fav }) },
+            R.id.m_recent to { openGroup(groups.indexOfFirst { it is Group.Recent }) },
+            R.id.m_reload to { closeMenu(toGroups = false); closeGroups(); toast(getString(R.string.loading)); forceReload() },
+            R.id.m_net to { Dialogs.network(this, previewChannel?.url) },
+            R.id.m_settings to { closeMenu(toGroups = false); closeGroups(focusChannels = false); showPage(settings = true) },
+            R.id.m_exit to { finish() },
+        )
+        menuItems.forEach { v ->
+            v.setOnClickListener { act[v.id]?.invoke() }
+            v.setOnKeyListener { _, key, e ->
+                if (e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (key) {
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { closeMenu(); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> true
+                    KeyEvent.KEYCODE_DPAD_UP -> v === menuItems.first()
+                    KeyEvent.KEYCODE_DPAD_DOWN -> v === menuItems.last()
+                    else -> false
+                }
+            }
+            v.setOnFocusChangeListener { _, has -> v.animate().translationX(if (has) dp(6) else 0f).setDuration(220).setInterpolator(ease).start() }
+        }
+        findViewById<View>(R.id.app_title).setOnClickListener {
+            when {
+                pageSettings.visibility == View.VISIBLE -> { showPage(settings = false); channelsView.requestFocus() }
+                menuOpen -> { closeMenu(toGroups = false); closeGroups() }
+                else -> { openGroups(); openMenu() }
+            }
+        }
+    }
+
+    private fun openMenu() {
+        if (menuOpen) return
+        menuOpen = true
+        menuPanel.animate().cancel(); groupsPanel.animate().cancel()
+        if (menuPanel.visibility != View.VISIBLE) menuPanel.translationX = -menuPanel.width.toFloat()
+        menuPanel.visibility = View.VISIBLE
+        menuPanel.animate().translationX(0f).setDuration(340).setInterpolator(ease).withEndAction(null).start()
+        // группы отступают вглубь, как каналы под группами
+        groupsPanel.pivotX = groupsPanel.width.toFloat(); groupsPanel.pivotY = groupsPanel.height / 2f
+        groupsPanel.animate().translationX(dp(26)).scaleX(0.96f).scaleY(0.96f).setDuration(340).setInterpolator(ease).withEndAction(null).start()
+        dimGroups(0.25f)
+        // пункты появляются «лесенкой»
+        menuItems.forEachIndexed { i, v ->
+            v.alpha = 0f
+            v.animate().alpha(1f).setStartDelay(60L + 28L * i).setDuration(220).withEndAction { v.animate().startDelay = 0 }.start()
+        }
+        menuItems.first().requestFocus()
+    }
+
+    /** Приглушить содержимое групп под меню (сам фон остаётся плотным). */
+    private fun dimGroups(to: Float) {
+        val g = groupsPanel as android.view.ViewGroup
+        for (i in 0 until g.childCount) g.getChildAt(i).animate().alpha(to).setDuration(260).start()
+    }
+
+    private fun closeMenu(toGroups: Boolean = true) {
+        if (!menuOpen) return
+        menuOpen = false
+        menuPanel.animate().cancel(); groupsPanel.animate().cancel()
+        menuPanel.animate().translationX(-menuPanel.width.toFloat()).setDuration(260).setInterpolator(ease)
+            .withEndAction { if (!menuOpen) menuPanel.visibility = View.INVISIBLE }.start()
+        groupsPanel.animate().translationX(0f).scaleX(1f).scaleY(1f).setDuration(300).setInterpolator(ease).start()
+        dimGroups(1f)
+        if (toGroups) groupsView.requestFocus()
+    }
     // ---------- выдвижная панель групп ----------
     // Каналы занимают всю колонку. ◀ на канале (или касание заголовка) — слева выезжает панель групп,
     // каналы за ней мягко отъезжают и затемняются. Выбор группы (OK / ▶) — панель уезжает,
@@ -808,31 +868,30 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = v * resources.displayMetrics.density
 
-    private var focusedRow: View? = null
-
-    private fun highlightRow(v: View?) {
-        if (v === focusedRow) return
-        focusedRow?.findViewById<View>(R.id.name)?.animate()?.translationX(0f)?.setDuration(220)?.setInterpolator(ease)?.start()
-        v?.findViewById<View>(R.id.name)?.animate()?.translationX(dp(8))?.setDuration(260)?.setInterpolator(ease)?.start()
-        focusedRow = v
-    }
-
     private fun setupGroupsDrawer() {
         findViewById<View>(R.id.group_header).setOnClickListener { if (groupsOpen) closeGroups() else openGroups() }
-        groupsScrim.setOnClickListener { closeGroups() }
+        groupsScrim.setOnClickListener { closeMenu(toGroups = false); closeGroups() }
         // на узком экране (телефон) панель не шире 90% колонки
         findViewById<View>(R.id.lists_area).addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
             val want = minOf(dp(330).toInt(), ((r - l) * 0.9f).toInt())
-            if (want > 0 && groupsPanel.layoutParams.width != want) v.post { groupsPanel.layoutParams.width = want; groupsPanel.requestLayout() }
+            if (want > 0 && groupsPanel.layoutParams.width != want) v.post {
+                groupsPanel.layoutParams.width = want; groupsPanel.requestLayout()
+                menuPanel.layoutParams.width = want - dp(30).toInt(); menuPanel.requestLayout()
+            }
         }
         channelsView.setOnKeyListener { _, key, e ->
             if (key == KeyEvent.KEYCODE_DPAD_LEFT && e.action == KeyEvent.ACTION_DOWN) { openGroups(); true } else false
         }
         groupsView.setOnKeyListener { _, key, e ->
-            if (key == KeyEvent.KEYCODE_DPAD_RIGHT && e.action == KeyEvent.ACTION_DOWN) { closeGroups(); true } else false
+            if (e.action != KeyEvent.ACTION_DOWN) false
+            else when (key) {
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { closeGroups(); true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { openMenu(); true }
+                else -> false
+            }
         }
-        // фокус ушёл из панели (например, вверх на вкладки) — прячем её
-        groupsView.setOnFocusChangeListener { _, has -> if (!has && groupsOpen) groupsView.post { if (!groupsView.hasFocus()) closeGroups(focusChannels = false) } }
+        // фокус ушёл из панели (не в меню) — прячем её
+        groupsView.setOnFocusChangeListener { _, has -> if (!has && groupsOpen) groupsView.post { if (!groupsView.hasFocus() && !menuOpen) closeGroups(focusChannels = false) } }
     }
 
     private fun openGroups() {
@@ -841,7 +900,7 @@ class MainActivity : Activity() {
         val w = (groupsPanel.width.takeIf { it > 0 } ?: dp(330).toInt()).toFloat()
         listOf(groupsPanel, groupsScrim, channelsCol, groupChevron).forEach { it.animate().cancel() }
         if (groupsPanel.visibility != View.VISIBLE) groupsPanel.translationX = -w
-        groupsPanel.alpha = 1f
+        groupsPanel.alpha = 1f; groupsPanel.scaleX = 1f; groupsPanel.scaleY = 1f
         groupsPanel.visibility = View.VISIBLE
         groupsPanel.animate().translationX(0f).setDuration(360).setInterpolator(ease).withEndAction(null).start()
         groupsScrim.visibility = View.VISIBLE
@@ -966,6 +1025,7 @@ class MainActivity : Activity() {
                 if (settingsBack()) return
                 showPage(settings = false); channelsView.requestFocus(); return
             }
+            if (menuOpen) { closeMenu(); return }
             if (groupsOpen) { closeGroups(); return }
         }
         val now = System.currentTimeMillis()

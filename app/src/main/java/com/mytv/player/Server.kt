@@ -7,7 +7,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.NetworkInterface
 import java.net.URL
 import java.net.URLEncoder
@@ -94,14 +93,14 @@ object Server {
         token = token ?: ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("token", null)
         // tk=1 — эта версия умеет секретный ключ: сервер выдаст его, если ещё не выдал,
         // и не будет присылать ссылку поставщика плейлиста (плейлист отдаёт сам сервер)
-        val q = StringBuilder("${BuildConfig.SERVER_URL}/api/state?id=$id&tk=1")
+        val q = StringBuilder("/api/state?id=$id&tk=1")
             .append("&v=").append(enc(BuildConfig.VERSION_NAME))
             .append("&vc=").append(BuildConfig.VERSION_CODE)
             .append("&m=").append(enc(Build.MODEL ?: ""))
         if (!watching.isNullOrEmpty()) q.append("&w=1&ch=").append(enc(watching.take(120)))
-        val (status, body) = http("GET", q.toString())
+        val (status, body) = http(ctx, q.toString())
         if (status == 404) {
-            val (s2, b2) = http("POST", "${BuildConfig.SERVER_URL}/api/register", """{"id":"$id","tk":1}""")
+            val (s2, b2) = http(ctx, "/api/register", """{"id":"$id","tk":1}""")
             if (s2 != 200) error(serverError(s2, b2))
             val j = JSONObject(b2)
             j.optString("token").takeIf { it.isNotEmpty() }?.let { saveToken(ctx, it) }
@@ -128,6 +127,7 @@ object Server {
         }
         saveCode(ctx, st.code)
         runCatching { sendViews(ctx) } // история просмотров — не страшно, если не ушла: уйдёт в следующий раз
+        runCatching { Net.refreshServers(ctx) } // раз в сутки: запасные адреса сервера
         return st
     }
 
@@ -146,44 +146,45 @@ object Server {
         runCatching { JSONObject(body).optString("error") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "сервер ответил $status"
 
     /** Скачать файл обновления с нашего сервера. [progress] — проценты. */
-    fun downloadApk(ctx: Context, dst: File, progress: (Int) -> Unit) {
-        val url = "${BuildConfig.SERVER_URL}/api/apk?id=${deviceId(ctx)}"
+    fun downloadApk(ctx: Context, dst: File, progress: (Int) -> Unit) =
+        fromServer(ctx, "/api/apk?id=${deviceId(ctx)}", dst, progress)
+
+    /** Целиком; соединение «задушено» или оборвалось — кусками, и дальше на этом устройстве сразу кусками. */
+    private fun fromServer(ctx: Context, path: String, dst: File, progress: (Int) -> Unit) {
         if (!slowNet(ctx)) {
-            try { downloadApkWhole(url, dst, progress); return }
-            catch (e: IOException) { markSlowNet(ctx) } // соединение «задушено» — качаем кусками
+            val resp = Net.server(ctx, path, token, readTimeoutMs = 15_000) // нет связи вовсе — это не «медленная сеть»
+            try { save(resp, dst, progress); return } catch (e: IOException) { markSlowNet(ctx) }
         }
-        writeAtomically(dst, fetchParts(url, progress))
+        writeAtomically(dst, fetchParts(ctx, path, progress))
     }
 
-    private fun downloadApkWhole(url: String, dst: File, progress: (Int) -> Unit) {
-        val c = open(url)
-        try {
-            if (c.responseCode != 200) error(serverError(c.responseCode, c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""))
-            val total = c.contentLength.toLong().takeIf { it > 0 } ?: Updater.available?.size ?: 0L
-            var done = 0L; var last = -1
-            c.inputStream.use { inp ->
-                dst.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = inp.read(buf); if (n < 0) break
-                        out.write(buf, 0, n); done += n
-                        val pct = if (total > 0) (done * 100 / total).toInt() else 0
-                        if (pct != last) { last = pct; progress(pct) }
-                    }
+    /** Записать ответ во временный файл и подменить им [dst]. */
+    private fun save(resp: okhttp3.Response, dst: File, progress: (Int) -> Unit = {}) = resp.use { r ->
+        if (!r.isSuccessful) error(serverError(r.code, r.body?.string() ?: ""))
+        val body = r.body ?: throw IOException("пустой ответ")
+        val total = body.contentLength()
+        val tmp = File(dst.path + ".tmp")
+        var done = 0L; var last = -1
+        body.byteStream().use { inp ->
+            tmp.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = inp.read(buf); if (n < 0) break
+                    out.write(buf, 0, n); done += n
+                    if (total > 0) { val pct = (done * 100 / total).toInt(); if (pct != last) { last = pct; progress(pct) } }
                 }
             }
-            if (total > 0 && done != total) error("файл скачался не полностью")
-        } finally {
-            c.disconnect()
         }
+        if (total > 0 && done != total) throw IOException("файл скачался не полностью")
+        if (!tmp.renameTo(dst)) { dst.delete(); tmp.renameTo(dst) }
+        Unit
     }
-
     /** Отправить историю просмотров (см. [Watch]). */
     fun sendViews(ctx: Context) {
         val (views, n) = Watch.pending(ctx) ?: return
         token = token ?: ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("token", null)
         val body = JSONObject().put("id", deviceId(ctx)).put("now", System.currentTimeMillis()).put("views", views)
-        val (status, _) = http("POST", "${BuildConfig.SERVER_URL}/api/views", body.toString())
+        val (status, _) = http(ctx, "/api/views", body.toString())
         if (status == 200) Watch.sent(ctx, n)
     }
 
@@ -203,30 +204,10 @@ object Server {
      * на этом устройстве сразу кусками. [progress] — проценты (только при скачивании кусками).
      */
     fun download(ctx: Context, url: String, dst: File, progress: (Int) -> Unit = {}) {
-        if (url.startsWith(BuildConfig.SERVER_URL)) {
-            if (!slowNet(ctx)) {
-                try { downloadWhole(url, dst, readTimeout = 15_000); return }
-                catch (e: IOException) { markSlowNet(ctx) }
-            }
-            writeAtomically(dst, fetchParts(url, progress))
-            return
-        }
-        downloadWhole(url, dst)
+        val u = URL(url)
+        if (u.path == "/api/m3u" && u.query.orEmpty().contains(deviceId(ctx))) fromServer(ctx, u.path + "?" + u.query, dst, progress)
+        else save(Net.get(url), dst)
     }
-
-    private fun downloadWhole(url: String, dst: File, readTimeout: Int = 30_000) {
-        val c = open(url)
-        c.readTimeout = readTimeout
-        try {
-            if (c.responseCode !in 200..299) error("плейлист: " + serverError(c.responseCode, c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""))
-            val tmp = File(dst.path + ".tmp")
-            c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
-            if (!tmp.renameTo(dst)) { dst.delete(); tmp.renameTo(dst) }
-        } finally {
-            c.disconnect()
-        }
-    }
-
     private fun writeAtomically(dst: File, bytes: ByteArray) {
         val tmp = File(dst.path + ".tmp")
         tmp.writeBytes(bytes)
@@ -235,7 +216,7 @@ object Server {
 
     // ---------- скачивание кусками (см. сервер: «Выдача по частям») ----------
 
-    private fun slowNet(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("slow_net", false)
+    fun slowNet(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("slow_net", false)
     private fun markSlowNet(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("slow_net", true).apply()
 
     private class Part(val bytes: ByteArray, val parts: Int, val size: Int, val ver: String)
@@ -243,35 +224,32 @@ object Server {
     private class Restart : IOException("restart")
 
     /** Один кусок — отдельным коротким соединением. */
-    private fun part(base: String, n: Int, ver: String?): Part {
-        val c = open(base + "&part=" + n + (ver?.let { "&ver=" + enc(it) } ?: ""))
-        c.readTimeout = 15_000
-        try {
-            val code = c.responseCode
-            if (code == 409) throw Restart()
-            if (code != 200) error(serverError(code, c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""))
-            val bytes = c.inputStream.use { it.readBytes() }
-            return Part(bytes, c.getHeaderField("X-Parts")?.toIntOrNull() ?: 1,
-                c.getHeaderField("X-Size")?.toIntOrNull() ?: bytes.size, c.getHeaderField("X-Ver") ?: "")
-        } finally {
-            c.disconnect()
+    private fun part(ctx: Context, path: String, n: Int, ver: String?): Part =
+        Net.server(ctx, path + "&part=" + n + (ver?.let { "&ver=" + enc(it) } ?: ""), token, readTimeoutMs = 15_000).use { r ->
+            if (r.code == 409) throw Restart()
+            if (r.code >= 500) throw IOException("сервер ответил ${r.code}") // временный сбой — повторим
+            if (r.code != 200) error(serverError(r.code, r.body?.string() ?: ""))
+            val bytes = r.body?.bytes() ?: ByteArray(0)
+            Part(bytes, r.header("X-Parts")?.toIntOrNull() ?: 1, r.header("X-Size")?.toIntOrNull() ?: bytes.size, r.header("X-Ver") ?: "")
         }
-    }
 
-    private fun <T> retry(times: Int, block: () -> T): T {
+    private fun <T> retry(ctx: Context, times: Int, block: () -> T): T {
         var last: Exception? = null
         repeat(times) { i ->
-            try { return block() } catch (e: Restart) { throw e } catch (e: IOException) { last = e; Thread.sleep(500L * (i + 1)) }
+            try { return block() } catch (e: Restart) { throw e } catch (e: IOException) {
+                last = e
+                if (i >= 1) Net.rotate(ctx) // дважды подряд не вышло — другой путь до сервера
+                Thread.sleep(500L * (i + 1))
+            }
         }
         throw last ?: IOException("не удалось скачать")
     }
-
     /** Скачать всё кусками, по 4 одновременно, и склеить. */
-    private fun fetchParts(base: String, progress: (Int) -> Unit): ByteArray {
+    private fun fetchParts(ctx: Context, path: String, progress: (Int) -> Unit): ByteArray {
         var attempt = 0
         while (true) {
             try {
-                val first = retry(4) { part(base, 0, null) }
+                val first = retry(ctx, 5) { part(ctx, path, 0, null) }
                 val out = ByteArray(first.size)
                 System.arraycopy(first.bytes, 0, out, 0, minOf(first.bytes.size, out.size))
                 if (first.parts <= 1) { progress(100); return out }
@@ -285,7 +263,7 @@ object Server {
                             while (failure.get() == null) {
                                 val i = next.getAndIncrement()
                                 if (i >= first.parts) break
-                                val p = retry(4) { part(base, i, first.ver) }
+                                val p = retry(ctx, 5) { part(ctx, path, i, first.ver) }
                                 val off = i * step
                                 if (off + p.bytes.size > out.size) throw IOException("кусок не по размеру")
                                 System.arraycopy(p.bytes, 0, out, off, p.bytes.size)
@@ -305,37 +283,6 @@ object Server {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    fun open(url: String): HttpURLConnection {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000
-        c.readTimeout = 30_000
-        c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", "Pro-TV/${BuildConfig.VERSION_NAME}")
-        if (url.startsWith(BuildConfig.SERVER_URL)) {
-            // ключ устройства — только нашему серверу, никому больше
-            token?.let { c.setRequestProperty("X-Device-Token", it) }
-            // каждый запрос — новым соединением: там, где соединения с Cloudflare «душат» после ~16 КБ,
-            // долгоживущее соединение рано или поздно зависнет
-            c.setRequestProperty("Connection", "close")
-        }
-        return c
-    }
-
-    private fun http(method: String, url: String, json: String? = null): Pair<Int, String> {
-        val c = open(url)
-        try {
-            c.requestMethod = method
-            if (json != null) {
-                c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(json.toByteArray()) }
-            }
-            val code = c.responseCode
-            val stream = if (code in 200..299) c.inputStream else c.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            return code to text
-        } finally {
-            c.disconnect()
-        }
-    }
+    private fun http(ctx: Context, path: String, json: String? = null): Pair<Int, String> =
+        Net.server(ctx, path, token, json).use { it.code to (it.body?.string() ?: "") }
 }

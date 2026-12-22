@@ -144,4 +144,77 @@ object Dialogs {
         popIn(v)
         rows.getChildAt(0)?.requestFocus()
     }
+
+    /** Поиск канала: пока пишут — сразу видно, сколько нашлось. [find] возвращает найденные названия. */
+    fun search(ctx: Context, text: String, find: (String) -> List<String>, onGo: (String) -> Unit): Dialog {
+        val v = LayoutInflater.from(ctx).inflate(R.layout.dialog_search, null)
+        val dlg = base(ctx, v)
+        val input = v.findViewById<android.widget.EditText>(R.id.s_input)
+        val found = v.findViewById<TextView>(R.id.s_found)
+        fun update() {
+            val q = input.text.toString().trim()
+            val l = if (q.isEmpty()) emptyList() else find(q)
+            found.text = when {
+                q.isEmpty() -> ""
+                l.isEmpty() -> ctx.getString(R.string.search_none)
+                else -> ctx.getString(R.string.search_found, l.size, l.take(4).joinToString(", "))
+            }
+        }
+        fun go() {
+            val q = input.text.toString().trim()
+            if (q.isEmpty() || find(q).isEmpty()) { update(); return }
+            dlg.dismiss(); onGo(q)
+        }
+        input.setText(text); input.setSelection(input.text.length); update()
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) = update()
+        })
+        input.setOnEditorActionListener { _, _, _ -> go(); true }
+        v.findViewById<View>(R.id.s_go).setOnClickListener { go() }
+        v.findViewById<View>(R.id.s_cancel).setOnClickListener { dlg.dismiss() }
+        // клавиатура открывается сразу; окно вверху, чтобы она его не закрывала
+        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        dlg.window?.setGravity(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL)
+        dlg.window?.attributes = dlg.window?.attributes?.apply { y = (24 * ctx.resources.displayMetrics.density).toInt() }
+        dlg.show()
+        popIn(v)
+        input.requestFocus()
+        return dlg
+    }
+
+    /** «Проверка связи»: строки отчёта появляются по мере проверки. */
+    fun network(act: android.app.Activity, stream: String?) {
+        val v = LayoutInflater.from(act).inflate(R.layout.dialog_choice, null)
+        val dlg = base(act, v)
+        v.findViewById<TextView>(R.id.ch_title).setText(R.string.m_net)
+        val sub = v.findViewById<TextView>(R.id.ch_sub).apply { setText(R.string.net_running) }
+        val rows = v.findViewById<LinearLayout>(R.id.ch_rows)
+        v.findViewById<View>(R.id.ch_buttons).visibility = View.VISIBLE
+        v.findViewById<View>(R.id.ch_cancel).visibility = View.GONE
+        val ok = v.findViewById<Button>(R.id.ch_ok)
+        ok.setText(R.string.close)
+        v.findViewById<View>(R.id.ch_scroll).isFocusable = false // иначе фокус забирает прокрутка, и OK не закрывает окно
+        ok.setOnClickListener { dlg.dismiss() }
+        dlg.show()
+        popIn(v)
+        ok.requestFocus()
+        val ctx = act.applicationContext
+        val d = act.resources.displayMetrics.density
+        Thread {
+            Net.diagnose(ctx, stream) { good, text ->
+                rows.post {
+                    rows.addView(TextView(act).apply {
+                        this.text = (if (good) "✓  " else "✕  ") + text
+                        setTextColor(if (good) 0xFFEEF1F8.toInt() else 0xFFFF9F2E.toInt())
+                        textSize = 16f
+                        setPadding(0, (5 * d).toInt(), 0, (5 * d).toInt())
+                        alpha = 0f; animate().alpha(1f).setDuration(250).start()
+                    })
+                }
+            }
+            rows.post { sub.setText(R.string.net_done) }
+        }.start()
+    }
 }

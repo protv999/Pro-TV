@@ -220,7 +220,7 @@
     <!-- ===== Список каналов поверх видео (слева) ===== -->
     <LinearLayout
         android:id="@+id/chlist"
-        android:layout_width="500dp"
+        android:layout_width="460dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
         android:background="@drawable/list_panel_bg"
@@ -255,8 +255,52 @@
         <com.mytv.player.TvListView
             android:id="@+id/chlist_view"
             style="@style/TvList"
+            android:choiceMode="none"
             android:clipToPadding="false"
             android:paddingHorizontal="10dp"
+            android:paddingBottom="16dp" />
+    </LinearLayout>
+
+    <!-- Программа выделенного в списке канала (правее списка) -->
+    <LinearLayout
+        android:id="@+id/chprog"
+        android:layout_width="440dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="460dp"
+        android:background="#D90A0F1F"
+        android:orientation="vertical"
+        android:paddingTop="24dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/chprog_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="20dp"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/chprog_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="20dp"
+            android:paddingBottom="10dp"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
+
+        <com.mytv.player.TvListView
+            android:id="@+id/chprog_list"
+            style="@style/TvList"
+            android:choiceMode="none"
+            android:clipToPadding="false"
+            android:paddingHorizontal="8dp"
             android:paddingBottom="16dp" />
     </LinearLayout>
 

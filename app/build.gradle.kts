@@ -11,8 +11,8 @@ android {
         applicationId = "com.mytv.player"
         minSdk = 21
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.8.9"
+        versionCode = 23
+        versionName = "0.9.0"
 
         // РђРґСЂРµСЃ СЃРµСЂРІРµСЂР° СЃ Р°РґРјРёРЅ-РїР°РЅРµР»СЊСЋ (Р·Р°РґР°С‘С‚СЃСЏ РІ gradle.properties: proTvServer=...)
         val server = (project.findProperty("proTvServer") as String?) ?: "http://10.0.2.2:8787"
@@ -62,4 +62,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    // связь с сервером: запасные пути и защищённый DNS (см. Net.kt)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
 }
